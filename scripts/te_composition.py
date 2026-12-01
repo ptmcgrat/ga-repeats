@@ -43,6 +43,9 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--version", required=True)
     parser.add_argument("--assembly", default="AC_fAstCal1_2")
     parser.add_argument("--published", type=Path, default=PUBLISHED)
+    parser.add_argument("--bed", type=Path, help="read this BED instead of the version's masking (e.g. relabel_hits.py's); "
+                                                "needs --name")
+    parser.add_argument("--name", help="with --bed: the name of the outputs instead of the version's")
     c.add_common_args(parser)
     return parser.parse_args(argv)
 
@@ -96,17 +99,20 @@ def published_values(path: Path, assembly: str) -> Dict[str, str]:
 def main(argv=None) -> None:
     args = parse_args(argv)
     genome = c.genome_path(args.assembly, c.panel_accession(args.assembly))
-    bed = c.version_folder(args.version) / "masked" / args.assembly / f"{args.assembly}.bed"
+    if args.bed and not args.name:
+        c.stop("--bed needs --name, so the outputs never take the version's name")
+    bed = args.bed or c.version_folder(args.version) / "masked" / args.assembly / f"{args.assembly}.bed"
     for f in (genome, bed):
         if not f.exists():
             c.stop(f"{f} not found" + (f": run mask_genomes.py --version {args.version} --assemblies {args.assembly}"
                                        if f == bed else ""))
-    target = args.scratch / "comparisons" / "te_composition" / f"{args.version}_{args.assembly}.tsv"
+    target = args.scratch / "comparisons" / "te_composition" / f"{args.name or args.version}_{args.assembly}.tsv"
     if target.exists():
         c.stop(f"{target} exists; results are never overwritten")
     ncbi = c.reference_folder(args.assembly) / "ncbi_rm.out.gz" if c.is_reference(args.assembly) else None
     published = published_values(args.published, args.assembly)
-    print(f"{args.version} on {args.assembly}" + (f"; beside NCBI's RepeatMasker run" if ncbi and ncbi.exists() else "")
+    print(f"{args.name or args.version} on {args.assembly}" + (f" (from {bed})" if args.bed else "")
+          + (f"; beside NCBI's RepeatMasker run" if ncbi and ncbi.exists() else "")
           + (f"; beside the published composition ({len(published)} values)" if published else "; no published values"))
     if not args.go:
         print("dry run: nothing was read or written. Add --go to compute.")

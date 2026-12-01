@@ -1,6 +1,6 @@
 # Repeats (project 1): established findings
 
-**Version 6, 2026-11-30** (B19–B24: the seven builds, their merge and benchmark, the published insertions explained; C1 narrowed, C5 resolved). Version 5, 2026-11-25: B15–B18 on Quah et al.'s assembly fAstCal1.2; C4 narrowed. Version 4, 2026-11-23: C4, Quah et al.'s figures are for another assembly. Version 3, 2026-11-19: B5 checked independently; B12–B14 added; C2 resolved as B12; C5 added. A record of what our data show, kept for framing a paper. It is updated whenever a result
+**Version 7, 2026-12-01** (B25: the shuffled-chromosome control; B26: a first count of composite families). Version 6, 2026-11-30: B19–B24, the seven builds, their merge and benchmark, the published insertions explained; C1 narrowed, C5 resolved. Version 5, 2026-11-25: B15–B18 on Quah et al.'s assembly fAstCal1.2; C4 narrowed. Version 4, 2026-11-23: C4, Quah et al.'s figures are for another assembly. Version 3, 2026-11-19: B5 checked independently; B12–B14 added; C2 resolved as B12; C5 added. A record of what our data show, kept for framing a paper. It is updated whenever a result
 becomes solid, and it is not the specification: decisions and open questions stay in `repeats_spec.md`.
 
 **What counts as established:** measured on our data, with a stated method, from recorded inputs that the repository's
@@ -341,13 +341,41 @@ representatives of 9–15 kb at the top. In cluster 552:
 Most of the 737 have one member from the same library (RepeatModeler's own redundant versions), where the extra length
 may be another element or the element's genuine end.
 
+**B25. The library's false positives are very few.** On fAstCal1.2's longest chromosome (NC_039308.1, 68.4 Mb), `RI_v21`
+masked with the genome settings, as a share of non-N bases:
+
+| class | real | dinucleotide-shuffled | reversed |
+|---|---|---|---|
+| all TEs | 37.62% | 0.051% | 0.399% |
+| Unknown | 5.16% | 0.009% | 0.086% |
+| simple repeats | 1.34% | 0.015% | 1.80% |
+
+- **Both controls keep the chromosome's composition,** and the reversed one keeps its simple and low-complexity runs, but
+  neither contains a transposable element, so any TE annotation on them is false.
+- **On shuffled sequence the library masks 0.14% of what it masks on the real chromosome,** and on reversed sequence 1.1%.
+- **No family stands out:** the largest TE family on the shuffled control masks 244 bp.
+- **Unknown families are no worse than the others.**
+- **So the masking that seven libraries add (B21) is not chance matches.**
+
+**B26. Composite families are common.** A self-scan of `RI_v20` (every family searched against every other; a whole guest
+at least 80% covered at 95% BLAST identity, on at most 80% of the host):
+- **599 of 10,120 families** contain a whole family of another class (479 from RepeatScout/RECON, 120 from the LTR
+  pipeline), and 806 more contain only Unknown families.
+- **It found** the *mitfa* composite (family 413: a hAT-Ac at 734–2,110 and the Rex1 at 6,392–8,213, both nested) and the
+  *rx1* composite (family 7084: Rex1 families at its start, an L1 inside, an LTR piece and a tRNA-labelled family).
+- **It missed two things:**
+  - the *tbx2a* composite: family 534's hAT-8 tail matches family 581 at 94.8% by BLAST's identity, which counts gap
+    columns, but at about 98% over aligned bases;
+  - fragments of other elements, such as the Rex1-5 piece in family 549.
+- **Of the 737 unsupported representatives (B24),** 28 are explained by an attached whole element (23 of 233 kb).
+
 ## C. Not yet established
 
 Each of these has a test planned or open, and none should be cited as a finding.
 
-- **C1. How many composite families the final merge carries, and how much of the genome their guests misclassify.**
-  Composites are established as the cause at the three published insertions (B22, B24). Their number and footprint
-  across the library are still to be measured, by a library self-scan.
+- **C1. How many genome bases composite families mislabel.** Composites cause the wrong classes at the published
+  insertions (B22, B24) and are common (B26). The genome's mislabelled bases are to be measured with the segment map,
+  by relabelling `RI_v21`'s masking of fAstCal1.2 without masking again.
 - **C2.** Resolved: now B12.
 - **C3. Family 9801 may be SATA,** the centromeric satellite described in tilapias, whose monomer is 237 bp as far as I
   know. Its arrays' positions fit a centromeric satellite, but position alone doesn't prove it.

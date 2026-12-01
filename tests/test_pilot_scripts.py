@@ -54,6 +54,8 @@ import ensembl_masking as emask  # noqa: E402
 import build_library as bl  # noqa: E402
 import composite_scan as cscan  # noqa: E402
 import shuffle_control as shc  # noqa: E402
+import segment_map as smap  # noqa: E402
+import relabel_hits as rh  # noqa: E402
 
 DATA = HERE / "data"
 
@@ -1083,6 +1085,96 @@ class CompositeScanTest(unittest.TestCase):
         self.assertEqual([(g["cluster"], g["representative"], g["unsupported_bp"]) for g in got],
                          [("552", "CV_CV1m_ltr-1_family-534", round(7505 * 15.3 / 100))])
 
+
+class SegmentMapTest(unittest.TestCase):
+    def rows(self, *hits):
+        return ["\t".join(str(x) for x in h) + "\n" for h in hits]
+
+    def test_self_search_aligned_identity_and_fragments(self):
+        lines = self.rows(
+            # the real 534-581 row: BLAST 94.8% over 1,116 bp, but 1,058 identities on 1,084 aligned bases (97.6%)
+            ("h534", "g581", 94.803, 1116, 26, 32, 6340, 7428, 1109, 1, 7505, 1109, 1711, 1058),
+            # a 420 bp Rex1-5 piece of a 2,478 bp LINE family inside the 6,249 bp family 549: a fragment
+            ("h549", "g381", 99.0, 420, 4, 0, 715, 1134, 500, 919, 6249, 2478, 780, 416),
+            # 88.8% on aligned bases: ignored
+            ("h9", "g9", 88.0, 900, 100, 8, 100, 999, 1, 900, 9000, 900, 900, 792),
+            # two versions of one family: ignored
+            ("v1", "v2", 99.0, 950, 9, 0, 1, 950, 1, 950, 1000, 990, 1700, 941))
+        got = smap.self_stretches(lines, 95.0, 0.80, 300, 0.80)
+        self.assertEqual(got["h534"], [(6340, 7428, "g581", "whole")])
+        self.assertEqual(got["h549"], [(715, 1134, "g381", "fragment")])
+        self.assertNotIn("h9", got)
+        self.assertNotIn("v1", got)
+
+    def test_repbase_and_protein_parsing(self):
+        out = ["  9415  1.8  1.8  0.2  f001  6337  7428  (77)  +  hAT-8_AFC  DNA/hAT-Ac  1  1092  (36)  1\n",
+               "   300 10.0  0.0  0.0  f001   100   250  (9)  +  Short  LINE/L1  1  150  (0)  2\n"]
+        self.assertEqual(smap.repbase_stretches(out, 300, 80.0)["f001"], [(6337, 7428, "hAT-8_AFC", "DNA/hAT-Ac", 98.2)])
+        prot = ["f001\tHAT1_TP#DNA/hAT\t1e-40\t300\t7400\t6400\n", "f001\tweak#LINE\t1e-3\t30\t1\t90\n"]
+        self.assertEqual(smap.protein_stretches(prot, 1e-10)["f001"], [(6400, 7400, "HAT1_TP", "DNA/hAT")])
+
+    def test_classify_known_cases(self):
+        labels = {"g581": "Unknown", "g185": "LINE/Rex-Babar", "g246": "DNA/hAT-Ac", "g381": "LINE/Rex-Babar",
+                  "g10": "DNA/hAT", "g11": "LINE/L1"}
+        # 534: an Unknown whole guest at its 3' end, which Repbase calls hAT-8 (DNA): one classified, attached stretch
+        st, rel = smap.classify("LTR/Pao", 7505, [(6340, 7428, "g581", "whole")],
+                                [(6337, 7428, "hAT-8_AFC", "DNA/hAT-Ac", 97.0)], [], labels)
+        self.assertEqual([(s["start"], s["end"], s["class"], s["kind"], s["position"]) for s in st],
+                         [(6337, 7428, "DNA", "classified", "attached")])
+        self.assertIsNone(rel)
+        # 413: a hAT and a Rex1 nested, both whole guests
+        st, _ = smap.classify("LTR/Pao", 10121, [(734, 2110, "g246", "whole"), (6392, 8213, "g185", "whole")], [], [], labels)
+        self.assertEqual([(s["class"], s["position"]) for s in st], [("DNA", "nested"), ("LINE", "nested")])
+        # 549: a LINE fragment confirmed by Repbase is classified; an unconfirmed one is not
+        st, _ = smap.classify("DNA/PiggyBac", 6249, [(715, 1134, "g381", "fragment"), (5000, 5400, "g11", "fragment")],
+                              [(715, 1133, "Rex1-5_AFC", "LINE/Rex-Babar", 96.0)], [], labels)
+        self.assertEqual([(s["start"], s["class"], s["kind"]) for s in st], [(715, "LINE", "classified"), (5000, "", "unclassified")])
+        # a guest labelled DNA where Repbase calls the stretch the family's own class: not a composite
+        st, _ = smap.classify("LTR/Gypsy", 9000, [(100, 900, "g10", "whole")], [(100, 900, "Gypsy-1", "LTR/Gypsy", 90.0)], [], labels)
+        self.assertEqual(st, [])
+        # Repbase and a protein disagree on one stretch: a conflict, no class
+        st, _ = smap.classify("LTR/Gypsy", 9000, [], [(3000, 3600, "X", "DNA/hAT", 90.0)], [(3300, 3900, "P", "LINE/L1")], labels)
+        self.assertEqual([(s["kind"], s["class"]) for s in st], [("conflict", "")])
+        # 581, labelled Unknown, is the hAT-8 itself: relabelling evidence, no stretches
+        st, rel = smap.classify("Unknown", 1109, [], [(1, 1092, "hAT-8_AFC", "DNA/hAT-Ac", 97.0)], [], labels)
+        self.assertEqual((st, rel), ([], ("DNA", round(1092 / 1109, 3))))
+
+
+class RelabelHitsTest(unittest.TestCase):
+    def test_consensus_positions(self):
+        lines = ["  9415  1.8  1.8  0.2  site4  112  1186  (146) +  CV_CV1m_ltr-1_family-534 LTR/Pao  6337  7428  (77)  1\n",
+                 "  9172  2.3  3.5  0.0  site4  115  1186  (146) C  MC_MC3m_rnd-1_family-581 Unknown  (0)  1109  1  2\n"]
+        got = list(rh.parse_out_consensus(lines))
+        self.assertEqual([(h.repeat, cs, ce) for h, cs, ce in got],
+                         [("CV_CV1m_ltr-1_family-534", 6337, 7428), ("MC_MC3m_rnd-1_family-581", 1, 1109)])
+
+    def hit(self, begin, end, strand, repeat="CV_CV1m_ltr-1_family-534", label="LTR/Pao"):
+        import _common as c
+        return c.Hit(5000, 2.0, 0.0, 0.0, "chr1", begin, end, 0, strand, repeat, label, "1")
+
+    def test_pieces(self):
+        stretches = {"CV_CV1m_ltr-1_family-534": [(6337, 7428, "DNA")]}
+        # the tbx2a match lies inside the hAT-8 stretch: all of it becomes DNA
+        self.assertEqual(rh.pieces(self.hit(112, 1186, "+"), 6337, 7428, stretches, {}, 30, 0.8), [(112, 1186, "DNA")])
+        # a copy of 534 from consensus 6,000 to its end: Pao, then hAT-8, then Pao again, on either strand
+        self.assertEqual(rh.pieces(self.hit(1000, 2505, "+"), 6000, 7505, stretches, {}, 30, 0.8),
+                         [(1000, 1336, "LTR/Pao"), (1337, 2428, "DNA"), (2429, 2505, "LTR/Pao")])
+        self.assertEqual(rh.pieces(self.hit(1000, 2505, "C"), 6000, 7505, stretches, {}, 30, 0.8),
+                         [(1000, 1076, "LTR/Pao"), (1077, 2168, "DNA"), (2169, 2505, "LTR/Pao")])
+        # the Pao part alone keeps its label; a 20 bp sliver of hAT-8 is too short to cut
+        self.assertEqual(rh.pieces(self.hit(1, 1101, "+"), 100, 1200, stretches, {}, 30, 0.8), [(1, 1101, "LTR/Pao")])
+        self.assertEqual(rh.pieces(self.hit(1, 1001, "+"), 5357, 6356, stretches, {}, 30, 0.8), [(1, 1001, "LTR/Pao")])
+        # family 581, labelled Unknown, takes its relabelling class when the evidence covers enough of it
+        h581 = self.hit(115, 1186, "C", "MC_MC3m_rnd-1_family-581", "Unknown")
+        self.assertEqual(rh.pieces(h581, 1, 1109, {}, {"MC_MC3m_rnd-1_family-581": ("DNA", 0.985)}, 30, 0.8), [(115, 1186, "DNA")])
+        self.assertEqual(rh.pieces(h581, 1, 1109, {}, {"MC_MC3m_rnd-1_family-581": ("DNA", 0.5)}, 30, 0.8), [(115, 1186, "Unknown")])
+
+    def test_compare(self):
+        old = [("chr1", 0, 100, "f534", "LTR/Pao"), ("chr1", 100, 150, "f9", "DNA")]
+        new = [("chr1", 0, 40, "f534", "LTR/Pao"), ("chr1", 40, 100, "f534", "DNA"), ("chr1", 100, 150, "f9", "DNA")]
+        pairs, fams = rh.compare(old, new)
+        self.assertEqual(dict(pairs), {("LTR", "DNA"): 60})
+        self.assertEqual(dict(fams), {("f534", "LTR/Pao", "DNA"): 60})
 
 class MergeEffect(unittest.TestCase):
     def test_lost_and_gained_against_the_union_of_sources(self):
