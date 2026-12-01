@@ -1,6 +1,6 @@
 # Repeats (project 1): established findings
 
-**Version 5, 2026-11-25** (B15–B18 on Quah et al.'s assembly fAstCal1.2; C4 narrowed). Version 4, 2026-11-23: C4, Quah et al.'s figures are for another assembly. Version 3, 2026-11-19: B5 checked independently; B12–B14 added; C2 resolved as B12; C5 added. A record of what our data show, kept for framing a paper. It is updated whenever a result
+**Version 6, 2026-11-30** (B19–B24: the seven builds, their merge and benchmark, the published insertions explained; C1 narrowed, C5 resolved). Version 5, 2026-11-25: B15–B18 on Quah et al.'s assembly fAstCal1.2; C4 narrowed. Version 4, 2026-11-23: C4, Quah et al.'s figures are for another assembly. Version 3, 2026-11-19: B5 checked independently; B12–B14 added; C2 resolved as B12; C5 added. A record of what our data show, kept for framing a paper. It is updated whenever a result
 becomes solid, and it is not the specification: decisions and open questions stay in `repeats_spec.md`.
 
 **What counts as established:** measured on our data, with a stated method, from recorded inputs that the repository's
@@ -269,24 +269,91 @@ measure: masking 40.86% and 40.77%; TEs 39.21% and 39.12%; agreement with Ensemb
 the three sites. On DT_004f, without Repbase, they had masked 44.00% and 43.91%, with the same class on 97.9% of shared
 bases.
 
+**B19. The seven ecogroup builds merge cleanly.** RepeatModeler with `-LTRStruct` (TETools 2.01) gave 2,166–2,443 families
+per build, 16,300 in all. Our merge (cd-hit-est 80-80-80, label rules a–d) made 10,120 clusters:
+- **conflicting classes:** 43 clusters (0.42%), against 16 of 5,288 (0.30%) with three libraries;
+- **classes inherited:** in 69 clusters the representative took the class its members agreed on.
+
+| version | build | families |
+|---|---|---|
+| `RI_v11` | MZ_NMK2024a | 2,401 |
+| `RI_v12` | AC_SAMEA123396441 | 2,319 |
+| `RI_v13` | CV_CV1m | 2,166 |
+| `RI_v14` | DT_SAMEA123396444 | 2,443 |
+| `RI_v15` | MC_MC3m | 2,347 |
+| `RI_v16` | RC_005m | 2,245 |
+| `RI_v17` | YH_YH1m | 2,379 |
+
+**B20. With seven libraries, concatenating and merging again give the same accuracy.** On fAstCal1.2, each with the
+Repbase subset of B17:
+
+| | `RI_v19` (concatenated) | `RI_v21` (merged) |
+|---|---|---|
+| families | 16,545 | 10,365 |
+| masked | 42.67% | 42.53% |
+| Ensembl's masked bases we also mask | 91.87% | 91.71% |
+| our masked bases Ensembl also masks | 90.99% | 91.12% |
+| TEs (Quah et al.: 36.55%) | 41.09% | 40.94% |
+| Unknown share of masked bases | 14.70% | 14.04% |
+
+**B21. Seven libraries mask more than three, mostly as Unknown.** Against `RI_v9` and `RI_v10`:
+- **masking:** 1.8 points more (40.8–40.9% to 42.5–42.7%), now close to Ensembl's 42.26%;
+- **Ensembl's masked bases we also mask:** up from 89.8–90.0% to 91.7–91.9%;
+- **our masked bases Ensembl also masks:** down from 93.0–93.1% to 91.0–91.1%;
+- **Unknown:** Ensembl confirms 80.6–80.7% of our Unknown bases (85.6% before), and Unknown's share of our masked bases rose
+  from 12.8–13.2% to 14.0–14.7%;
+- **against Quah et al.:** our TE share is now 4.4–4.5 points above theirs (2.6 with three libraries).
+
+Whether the added Unknown masking is cichlid-specific repeats or false positives is open: the generalist library is now
+built from the species of fAstCal1.2.
+
+**B22. At the three published insertions, composite families give the wrong class.** In both seven-library candidates,
+the winner at each site is a long consensus of which only a segment is the published element:
+
+| site (published element) | winning family | consensus | segment matching the site | identity |
+|---|---|---|---|---|
+| *tbx2a* (hAT-8, DNA) | `CV_CV1m_ltr-1_family-534`, LTR/Pao | 7,505 bp | 6,337–7,428 | 98.2% |
+| *mitfa*, its Rex1 (LINE) | `MZ_NMK2024a_ltr-1_family-413`, LTR/Pao | 10,121 bp | 7,676–8,221 | 99.8% |
+| *rx1* (Rex1-5, LINE) | `MZ_NMK2024a_rnd-5_family-7084`, LTR/Gypsy | 16,255 bp | 458–879 | 99.3% |
+
+- **Not the assemblies, nor polymorphism:** annotated with Repbase alone, the same sequences in our assemblies are the
+  published elements (B5, B12).
+- **Not one library:** the composites come from two libraries and both RepeatModeler stages.
+- **Why they win:** RepeatMasker gives each stretch to its single best-scoring family, and the composites contain
+  near-identical copies of the elements.
+- **With these three removed from the library:**
+  - *mitfa*'s Rex1 goes to `DT_SAMEA123396444_rnd-1_family-185` (LINE/Rex-Babar, 1,823 bp, 99.6%): correct;
+  - *tbx2a* goes to `MC_MC3m_rnd-1_family-581` (1,109 bp, 97.7%), the hAT-8 element itself, but labelled Unknown;
+  - *rx1* goes to another composite, `RC_005m_ltr-1_family-549` (DNA/PiggyBac, 6,249 bp).
+- **With three libraries,** *rx1* had been labelled LINE.
+
+**B23. The *mitfa* insertion is nested: an 842 bp element with a Rex1 inside.** Its outer parts (6–617 and 1179–1408) match
+consecutive stretches (231–842 and 3–235) of one 842 bp family, `RC_005m_rnd-4_family-3258` (labelled LTR/Gypsy), and its
+middle (633–1178) is Rex1. Carleton et al.'s Rex1 and our earlier LTR label each describe one part of it.
+
+**B24. The merge's longest-member rule keeps sequence no other member supports.** In 737 of 2,448 clusters with more than
+one member (30%), the representative is more than 10% longer than any member covers: 0.23 Mb of consensus in all, in
+representatives of 9–15 kb at the top. In cluster 552:
+- **five libraries** (MZ_NMK2024a, MC_MC3m, RC_005m, YH_YH1m and CV_CV1m itself) built the LTR/Pao element at about 6,407 bp;
+- **CV_CV1m's 7,505 bp version,** the same element with the hAT-8 attached at its end, was chosen as representative;
+- **so it took the hAT-8 insertion at *tbx2a* (B22).**
+
+Most of the 737 have one member from the same library (RepeatModeler's own redundant versions), where the extra length
+may be another element or the element's genuine end.
+
 ## C. Not yet established
 
 Each of these has a test planned or open, and none should be cited as a finding.
 
-- **C1. Composite consensus sequences may explain the misclassifications in B5 and B11.** Some consensus sequences may
-  contain other elements: an LTR element carrying a Rex1 or hAT copy, or a LINE carrying a DNA transposon. They would
-  outscore the dedicated families on those elements' copies and pass on their own label. B11 shows this would not be
-  limited to the LTR pipeline. It fits the RepeatModeler2 paper's note that nested (mosaic) structures are not always
-  resolved; RepeatModeler 2.0.9 offers no option capping the LTR internal length. The planned test is a composite-family
-  check over all families. B14 shows composites exist (65 families, 1.47% of DT_004f), and several are among the largest
-  sources of disagreement. How much of the disagreement in B13 they explain is still to be measured.
+- **C1. How many composite families the final merge carries, and how much of the genome their guests misclassify.**
+  Composites are established as the cause at the three published insertions (B22, B24). Their number and footprint
+  across the library are still to be measured, by a library self-scan.
 - **C2.** Resolved: now B12.
 - **C3. Family 9801 may be SATA,** the centromeric satellite described in tilapias, whose monomer is 237 bp as far as I
   know. Its arrays' positions fit a centromeric satellite, but position alone doesn't prove it.
-- **C5. What the rest of MC's *mitfa* insertion is remains open.** About 840 bp lie outside its Rex1 stretch. Our
-  library labels them LTR/Gypsy (family 276), and Repbase finds nothing there.
-- **C4. The remaining gap to Quah et al. 2025 is 2.6 points, and may be partly classification.** On their own assembly
-  the gap in TE share is 2.6 points, down from 4.7 on AC_fAstCal68 (B16). It is uneven: DNA +4.7, Unknown −3.2 to −3.3,
-  LTR −0.9 to −1.0, so some sequence they left Unknown may be what we call DNA. Ensembl masks more of the assembly than we
-  do (B15), so over-masking is an unlikely cause. Without their annotation file the class differences cannot be
-  traced.
+- **C5.** Resolved: now B23.
+- **C4. The gap to Quah et al. 2025 is unexplained, and may be partly classification.** On their own assembly our TE
+  share is 2.6 points above theirs with three libraries (B16) and 4.4–4.5 points with seven (B21). It is uneven: with
+  seven, DNA +5.1, LINE +1.8 to +1.9, Unknown −2.3 to −2.6, LTR −0.7 to −0.9; so some sequence they left Unknown may be
+  what we call DNA. Ensembl masks about as much of the assembly as we do (B15, B21). Without their annotation file the
+  class differences cannot be traced.

@@ -52,6 +52,8 @@ import add_to_library as atl  # noqa: E402
 import fetch_ensembl as fens  # noqa: E402
 import ensembl_masking as emask  # noqa: E402
 import build_library as bl  # noqa: E402
+import composite_scan as cscan  # noqa: E402
+import shuffle_control as shc  # noqa: E402
 
 DATA = HERE / "data"
 
@@ -1015,6 +1017,71 @@ class BuildLibraryTest(unittest.TestCase):
                           ">MZ_NMK2024a_ltr-1_family-7#LTR/Pao\n", "GG\n"])
         self.assertEqual(bl.seed_of("RepeatModeler Version 2.0.9\nRandom Number Seed: 1793333684\n"), "1793333684")
         self.assertIsNone(bl.seed_of("no seed here"))
+
+
+class ShuffleControlTest(unittest.TestCase):
+    def test_dinucleotide_shuffle(self):
+        import random
+        from collections import Counter
+        rng = random.Random(7)
+        seq = "".join(rng.choice("AACGTTTG") for _ in range(5000)) + "CGCGCG" + "A" * 30
+        out = shc.dinucleotide_shuffle(seq, random.Random(1))
+        self.assertEqual(len(out), len(seq))
+        self.assertEqual((out[0], out[-1]), (seq[0], seq[-1]))
+        self.assertEqual(Counter(zip(out, out[1:])), Counter(zip(seq, seq[1:])))      # every dinucleotide count kept
+        self.assertEqual(out, shc.dinucleotide_shuffle(seq, random.Random(1)))        # deterministic for a seed
+        self.assertNotEqual(out, seq)
+        self.assertEqual(shc.dinucleotide_shuffle("AC", random.Random(1)), "AC")
+
+    def test_reading_one_sequence(self):
+        import gzip
+        import tempfile
+        p = Path(tempfile.mkdtemp()) / "g.fa.gz"
+        with gzip.open(p, "wt") as f:
+            f.write(">s1 x\nacgt\nAC\n>s2\nGGGGGGGGGG\n>s3\nTT\n")
+        self.assertEqual(shc.read_sequence(p, "s1"), ("s1", "ACGTAC"))
+        self.assertEqual(shc.read_sequence(p, None), ("s2", "GGGGGGGGGG"))
+
+
+class CompositeScanTest(unittest.TestCase):
+    def rows(self, *hits):
+        return ["\t".join(str(x) for x in h) + "\n" for h in hits]
+
+    def test_attached_nested_and_excluded(self):
+        lines = self.rows(
+            # host 534 (7,505 bp) with the 1,109 bp hAT-8 guest 581 at its 3' end, 98%: attached
+            ("H534#LTR/Pao", "G581#Unknown", 98.2, 1092, 6337, 7428, 1092, 1, 7505, 1109, 1900),
+            # host 413 (10,121 bp) with the 1,823 bp Rex1 185 inside, 99.6% over 1,500 of it: nested
+            ("H413#LTR/Pao", "G185#LINE/Rex-Babar", 99.6, 1500, 7000, 8499, 300, 1799, 10121, 1823, 2700),
+            # two versions of one family (the guest spans 95% of the host): not a composite
+            ("V1#DNA", "V2#DNA", 99.0, 950, 1, 950, 1, 950, 1000, 990, 1700),
+            # a guest covered at only 85% identity: ignored
+            ("H9#LTR", "G9#DNA", 85.0, 900, 100, 999, 1, 900, 9000, 900, 900),
+            # the same pair seen from the guest's side: ignored
+            ("G581#Unknown", "H534#LTR/Pao", 98.2, 1092, 1, 1092, 7428, 6337, 1109, 7505, 1900))
+        pairs = {p["host"]: p for p in cscan.pairs_from_hits(lines, 95.0, 0.80, 0.80, 200, 0.05)}
+        self.assertEqual(set(pairs), {"H534#LTR/Pao", "H413#LTR/Pao"})
+        self.assertEqual(pairs["H534#LTR/Pao"]["position"], "attached")
+        self.assertEqual(pairs["H413#LTR/Pao"]["position"], "nested")
+        self.assertAlmostEqual(pairs["H534#LTR/Pao"]["guest_coverage"], 1092 / 1109)
+        strict = {p["host"]: p["position"] for p in cscan.pairs_from_hits(lines, 95.0, 0.80, 0.80, 50, 0.0)}
+        self.assertEqual(strict["H534#LTR/Pao"], "nested")          # a fixed 50 bp margin misses the real case
+
+    def test_kinds_and_clusters(self):
+        self.assertEqual(cscan.guest_kind("LTR/Pao", "LINE/Rex-Babar"), "another class")
+        self.assertEqual(cscan.guest_kind("LTR/Pao", "Unknown"), "Unknown guest")
+        self.assertEqual(cscan.guest_kind("LTR/Gypsy", "LTR/Pao"), "same class")
+        import io
+        table = io.StringIO(
+            "cluster\tfamily\tsource\tlength\trepresentative\tidentity_to_representative\tcoverage_of_family\t"
+            "coverage_of_representative\tfamily_label\tcluster_label\trule\tconflict\n"
+            "552\tMZ_NMK2024a_ltr-1_family-74#LTR/Pao\tRI_v11\t6407\tno\t99.54\t99.2\t84.7\tLTR/Pao\tLTR/Pao\tb\tno\n"
+            "552\tCV_CV1m_ltr-1_family-534#LTR/Pao\tRI_v13\t7505\tyes\t\t\t\tLTR/Pao\tLTR/Pao\tb\tno\n"
+            "7\tA#DNA\tRI_v11\t1000\tyes\t\t\t\tDNA\tDNA\tb\tno\n"
+            "7\tB#DNA\tRI_v12\t990\tno\t99\t100\t99\tDNA\tDNA\tb\tno\n")
+        got = cscan.unsupported_clusters(table)
+        self.assertEqual([(g["cluster"], g["representative"], g["unsupported_bp"]) for g in got],
+                         [("552", "CV_CV1m_ltr-1_family-534", round(7505 * 15.3 / 100))])
 
 
 class MergeEffect(unittest.TestCase):

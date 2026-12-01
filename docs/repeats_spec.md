@@ -2,9 +2,9 @@
 
 **Project:** 1, Repeats
 **Repository:** `ga-repeats` (https://github.com/ptmcgrat/ga-repeats)
-**Document version:** 0.26, 2026-11-25 (0.1: first draft from coordinator specification v0.4; 0.2: delivery text from v0.5; 0.3: relatedness context from v0.7; 0.4: the P1 genomes are downloaded, from v0.8; 0.5: the first conversation starts at the briefing; working with a student; 0.6: uploading wording corrected; 0.7: the student uploads the PDFs; 0.8: using the common library; 0.9: first conversation done; the owner's decisions on the question 1 pilot, the tools and Repbase; prior-art versions corrected; 0.10: masked genomes are not stored (coordinator answer); Repbase licence and location are not a concern; runtime and `ga_common` in the `ga-repeats` environment; first pilot run started; 0.11: the three pilot libraries built; comparisons, masking and manifests scripted (`repeats_009`); Dfam 4.0 classification reference; the student pushes from the laptop; 0.12: the pilot's results and question 1's answer (one library per ecogroup); the merge rehearsals `RI_v4` and `RI_v5` and the merge settings; the owner's delegation; accuracy checks begun; 0.13: the coding-sequence check's result, the gene filter, Repbase in place with its metadata; 0.14: the gene filter's host proteins cleaned after its first report; the Repbase label check; 0.15: the gene filter's evidence refined after its second report; 0.16: gene-derived families tagged, not removed; panEDTA's copy-number filter and inconsistency measure adopted; the `RI_v7` rehearsal; 0.17: the copy-number filter set aside for now; the concatenation test; 0.18: the verification panel for question 2; 0.19: merge kept; tags by coverage only; 0.20: the first verification results; the known insertions anchored on published sequence; 0.21: label checks against the curated library; the findings document; 0.22: existing curation tools installed for comparison; 0.23: every evaluation against published data, like for like; the reference genome fAstCal1.2; 0.24: the curation pilots; 0.25: curation tools dropped; the two strategies with Repbase on fAstCal1.2; 0.26: the strategy and the seven build assemblies)
+**Document version:** 0.28, 2026-11-30 (0.1: first draft from coordinator specification v0.4; 0.2: delivery text from v0.5; 0.3: relatedness context from v0.7; 0.4: the P1 genomes are downloaded, from v0.8; 0.5: the first conversation starts at the briefing; working with a student; 0.6: uploading wording corrected; 0.7: the student uploads the PDFs; 0.8: using the common library; 0.9: first conversation done; the owner's decisions on the question 1 pilot, the tools and Repbase; prior-art versions corrected; 0.10: masked genomes are not stored (coordinator answer); Repbase licence and location are not a concern; runtime and `ga_common` in the `ga-repeats` environment; first pilot run started; 0.11: the three pilot libraries built; comparisons, masking and manifests scripted (`repeats_009`); Dfam 4.0 classification reference; the student pushes from the laptop; 0.12: the pilot's results and question 1's answer (one library per ecogroup); the merge rehearsals `RI_v4` and `RI_v5` and the merge settings; the owner's delegation; accuracy checks begun; 0.13: the coding-sequence check's result, the gene filter, Repbase in place with its metadata; 0.14: the gene filter's host proteins cleaned after its first report; the Repbase label check; 0.15: the gene filter's evidence refined after its second report; 0.16: gene-derived families tagged, not removed; panEDTA's copy-number filter and inconsistency measure adopted; the `RI_v7` rehearsal; 0.17: the copy-number filter set aside for now; the concatenation test; 0.18: the verification panel for question 2; 0.19: merge kept; tags by coverage only; 0.20: the first verification results; the known insertions anchored on published sequence; 0.21: label checks against the curated library; the findings document; 0.22: existing curation tools installed for comparison; 0.23: every evaluation against published data, like for like; the reference genome fAstCal1.2; 0.24: the curation pilots; 0.25: curation tools dropped; the two strategies with Repbase on fAstCal1.2; 0.26: the strategy and the seven build assemblies; 0.27: the seven builds done; the two final candidates; a table of versions; 0.28: the candidates benchmarked; the wrong classes traced to composite families; the self-scan and the shuffled control)
 **Owner:** McGrath lab
-**Status:** question 1 answered; the library strategy chosen (merge by our rules, tags, the Repbase subset of the lineage; findings B15-B18); the seven build assemblies chosen, their RepeatModeler runs next (`RI_v11`-`RI_v17`); every evaluation is against published data, like for like, on Quah et al.'s assembly fAstCal1.2; established findings in `docs/repeats_findings.md`; **section 8 says where things stand**
+**Status:** question 1 answered; the seven ecogroup libraries built and merged; the two final candidates benchmarked on fAstCal1.2 (a tie, findings B20); the wrong classes at the published insertions traced to composite families (B22-B24); a library self-scan for composites and a shuffled-chromosome control next; no library is final yet; established findings in `docs/repeats_findings.md`; **section 8 says where things stand, with a table of versions**
 
 This is the single specification document of project 1. It is always replaced whole.
 It records what the coordinator specification already fixes, and leaves everything
@@ -408,6 +408,8 @@ any masking is spurious).
 | 2026-11-25 | The library strategy is `RI_v10`'s: the ecogroup libraries merged by our rules (cd-hit-est 80-80-80, label rules a-d), gene-derived families tagged, and the Repbase entries of *A. calliptera*'s lineage added unclustered | on fAstCal1.2, concatenation and merge agreed within 0.15 points on every measure (findings B18); the merge keeps one family per element (5,533 families against 7,345); student |
 | 2026-11-25 | The seven build assemblies, one per ecogroup: mbuna MZ_NMK2024a, generalist AC_SAMEA123396441, utaka CV_CV1m, diplotaxodon DT_SAMEA123396444, shallow benthic MC_MC3m, rhamphochromis RC_005m, deep benthic YH_YH1m; built as `RI_v11`-`RI_v17`. The pilot libraries `RI_v1`-`RI_v3` are not part of the final library. *A. stuartgranti* may be added to deep benthic later | each chosen by assembly quality (fewest gaps, then contig N50; table in section 8), except mbuna: MZ_NMK2024a is the backbone of the pangenome alignment, so that repeats and alignment rest on one assembly for one paper; MC_MC3m rather than MC_MC1m (fewer gaps but 17% less contiguous) keeps the *mitfa* insertion, carried only by MC_MC1m, independent of the builds; student |
 | 2026-11-25 | The seven builds reproduce the pilot method exactly (`build_library.py`): BuildDatabase, then RepeatModeler 2.0.9 with `-LTRStruct` in TETools 2.01 on 16 threads, classifying against the same cached Dfam 4.0 content, with the seed and versions recorded | so that the seven libraries are comparable with each other and with the pilots; student |
+| 2026-11-30 | The final choice is between two libraries made from the same seven builds, each with the same Repbase subset: the seven concatenated without clustering (`RI_v18`), as Quah et al. 2025 did, plus Repbase = `RI_v19`; and the seven merged by our rules (`RI_v20`, cd-hit-est 80-80-80, label rules a-d) plus Repbase = `RI_v21`. They are benchmarked on fAstCal1.2 by the rule of section 7 | so that the strategy is chosen on the final builds, not only on the pilot's three; student |
+| 2026-11-30 | The next checks are a library self-scan for composite families (`composite_scan.py`, on `RI_v20`) and the shuffled-chromosome control (`shuffle_control.py`, on `RI_v21`; a control whose truth is known by construction, section 5) | the classes at all three published insertions come from composite families (findings B22, B24), and the masking only we do is mostly Unknown (B21); student |
 
 ---
 
@@ -426,7 +428,10 @@ any masking is spurious).
 | Does the final masking add `-a` (alignments), for an exact (Kimura) divergence landscape? | before the final masking |
 | The owner's confirmation of the seven build assemblies: the specification reserves the build assemblies to him; whether the delegation of 2026-11-13 covers it is open | before the builds |
 | The data-use statement of the SAMEA assemblies (AC_SAMEA123396441, DT_SAMEA123396444; submitter "Department of Genetics", name to confirm, released 2026-09) on their ENA project pages | before publication |
-| How to choose between `RI_v9` and `RI_v10`: proposed are agreement with Ensembl's masked bases (both directions), the class at the published insertions (*tbx2a*: hAT-8; *mitfa*: Rex1; *fhl2b*: the AFC-SINE, once that check is built), and, for information only, the distance from Quah et al.'s composition; a tie to the merge (`RI_v10`), which keeps one family per element. With Repbase in both, the curated cichlid Repbase entries cannot grade them (they are members); the same comparison without Repbase (`RI_v8`, `RI_v6`) can still use them | before the results |
+| Confirm `RI_v21` (the seven merged, plus Repbase) as the basis of the final library: the rule of section 7 gives the merge on a tie, and `RI_v19` and `RI_v21` tied (findings B20) | with the composite fixes |
+| How to fix composite families, once the self-scan has measured them: an element attached at an end, by the representative the libraries agree on or a trim; an element nested inside, by excision; a clean family without a class, by relabelling from Repbase or protein-domain evidence; EDTA's nested-insertion cleanup (`util/cleanup_nested.pl`) to be read and compared. Each fix a rehearsal version from the seven builds, benchmarked as before | after the self-scan |
+| Gene-derived tags (`gene_filter.py`) are proposed for after the choice, on the chosen library only: they rename families without changing masking or composition, and the filter needs the annotated genomes masked first | after the benchmark |
+| How to choose between `RI_v9` and `RI_v10` (applied 2026-11-25: a tie, the merge chosen; the same rule applies to `RI_v19` and `RI_v21`): proposed are agreement with Ensembl's masked bases (both directions), the class at the published insertions (*tbx2a*: hAT-8; *mitfa*: Rex1; *fhl2b*: the AFC-SINE, once that check is built), and, for information only, the distance from Quah et al.'s composition; a tie to the merge (`RI_v10`), which keeps one family per element. With Repbase in both, the curated cichlid Repbase entries cannot grade them (they are members); the same comparison without Repbase (`RI_v8`, `RI_v6`) can still use them | before the results |
 | How to choose a curation tool: proposed is to judge by agreement with the curated library, composites, Unknown share and run time, and, instead of a limit on lost coverage, to require that the bases the curated library masks (known TE copies) stay masked within 0.5 points, with any other lost coverage broken down (in coding sequence, in the shuffled control, elsewhere); the student asked to reconsider coverage limits because our masked shares exceed published ones | after the comparison with Quah et al. on fAstCal1.2 |
 | The shuffled-chromosome control (allowed by the principle as an exception): which chromosome, and how it is shuffled (preserving dinucleotide composition) | next package |
 | The settings of the tool comparison: proposed in `repeats_027` are MCHelper `-r A -a F` with its defaults and TE-Aid off (its plots serve manual inspection only), BUSCO set `actinopterygii_odb10.2020-08-05` (the release of its authors' own test set; `odb12` sets exist), TEtrimmer `--classify_all` with its defaults | after the pilot |
@@ -590,11 +595,53 @@ become in-sample for the final library; independent for testing remain AC_fAstCa
 AS_Sanger (annotated), the *mitfa* and *rx1* insertions, and fAstCal1.2 (the species of the generalist build, another
 individual).
 
-**Next** (`repeats_030`): the seven builds with `build_library.py` (about 36 hours each; three at a time on 16 threads),
-`RI_v11` MZ_NMK2024a, `RI_v12` AC_SAMEA123396441, `RI_v13` CV_CV1m, `RI_v14` DT_SAMEA123396444, `RI_v15` MC_MC3m, `RI_v16`
-RC_005m, `RI_v17` YH_YH1m; then their merge, tags and the Repbase subset as for `RI_v10`, masked on fAstCal1.2 and
-compared with the published references; *fhl2b* on the reference genome; composite families. Nothing is ready to
-integrate.
+**The seven builds** (2026-11-26 to 2026-11-30; `build_library.py`; findings B19):
+
+| version | build | families | hours | seed |
+|---|---|---|---|---|
+| `RI_v11` | MZ_NMK2024a | 2,401 | 33.4 | 1795658201 |
+| `RI_v12` | AC_SAMEA123396441 | 2,319 | 33.8 | 1795658199 |
+| `RI_v13` | CV_CV1m | 2,166 | 34.1 | 1795658201 |
+| `RI_v14` | DT_SAMEA123396444 | 2,443 | 48.6 | 1795795692 |
+| `RI_v15` | MC_MC3m | 2,347 | 44.8 | 1795795694 |
+| `RI_v16` | RC_005m | 2,245 | 47.7 | 1795795694 |
+| `RI_v17` | YH_YH1m | 2,379 | 47.3 | 1795795694 |
+
+The first three ran together, the last four together, hence the longer times. RepeatModeler takes its seed from the
+clock, so builds started in the same second share a seed; on different genomes this changes nothing.
+
+**The two candidates** (2026-11-30; findings B20-B24): the seven merged into 10,120 clusters, 43 with conflicting classes.
+On fAstCal1.2, `RI_v19` and `RI_v21` tie on every measure: masking 42.67% and 42.53%, agreement with Ensembl 91% both
+ways. Against three libraries, seven mask 1.8 points more, mostly Unknown, and their TE share is 4.4-4.5 points above Quah
+et al.'s. At the three published insertions both get the class wrong: composite families win (`CV_CV1m_ltr-1_family-534`
+at *tbx2a*, `MZ_NMK2024a_ltr-1_family-413` at *mitfa*, `MZ_NMK2024a_rnd-5_family-7084` at *rx1*). Removed from the
+library, *mitfa* goes to a correct LINE/Rex-Babar family, *tbx2a* to a clean hAT-8 family labelled Unknown, and *rx1* to
+another composite. In 737 of 2,448 multi-member clusters the merge's representative carries sequence no other member
+supports; at *tbx2a* this is a hAT-8 attached to an LTR/Pao element that five libraries built without it.
+
+**All library versions, 2026-11-30** (libraries are in `RepeatInformation/versions/<version>/library/`):
+
+| version | what it is | status |
+|---|---|---|
+| `RI_v1`, `RI_v2`, `RI_v3` | pilot builds: MZ_MZ4f (2,396 families), MZ_NMetZ (2,398), YH_YH2f (2,306) | method development; not in the final library |
+| `RI_v4` | first merge rehearsal of `RI_v1`-`RI_v3` | superseded by `RI_v5` |
+| `RI_v5` | `RI_v1`-`RI_v3` merged by our rules (80-80-80): 5,288 families, 16 conflicting clusters | pilot merge |
+| `RI_v6` | `RI_v5` with 178 gene-derived families tagged | pilot |
+| `RI_v7` | copy-number filter rehearsal (at least 3 full-length copies) | filter set aside |
+| `RI_v8` | `RI_v1`-`RI_v3` concatenated, no clustering: 7,100 families | pilot |
+| `RI_v9`, `RI_v10` | `RI_v8` and `RI_v6` plus the Repbase subset (7,345 and 5,533 families) | pilot strategy comparison (findings B15-B18) |
+| `RI_v11`-`RI_v17` | the seven ecogroup builds: MZ_NMK2024a, AC_SAMEA123396441, CV_CV1m, DT_SAMEA123396444, MC_MC3m, RC_005m, YH_YH1m | built |
+| `RI_v18` | `RI_v11`-`RI_v17` concatenated, no clustering: 16,300 families | built |
+| `RI_v19` | `RI_v18` plus the Repbase subset: candidate 1 (Quah et al.'s procedure), 16,545 families | benchmarked (B20) |
+| `RI_v20` | `RI_v11`-`RI_v17` merged by our rules: 10,120 families, 43 conflicting clusters | built |
+| `RI_v21` | `RI_v20` plus the Repbase subset: candidate 2 (our strategy), 10,365 families | benchmarked (B20) |
+
+**Next** (`repeats_031`): `composite_scan.py --version RI_v20` (every family against every other: hosts with an element
+of another class or an Unknown family attached or nested; the 737 unsupported representatives classified) and
+`shuffle_control.py --version RI_v21` (a dinucleotide-shuffled and a reversed copy of fAstCal1.2's longest chromosome,
+masked like the genome: the false-positive rate per class, and the families behind it). Then the composite fixes as
+rehearsal versions; the gene-derived tags on the chosen library; *fhl2b* on the reference genome. No library is final
+yet, and nothing is ready to integrate.
 
 **Gate log** (section 4a, item 5):
 - Gate 0, 2026-10-28: all five answered. Q2's definitions and Q3 were right first time; Q5 needed one pointer and the
