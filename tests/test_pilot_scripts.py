@@ -56,6 +56,8 @@ import composite_scan as cscan  # noqa: E402
 import shuffle_control as shc  # noqa: E402
 import segment_map as smap  # noqa: E402
 import relabel_hits as rh  # noqa: E402
+import repair_library as rl  # noqa: E402
+import edta_nested as en  # noqa: E402
 
 DATA = HERE / "data"
 
@@ -1187,6 +1189,44 @@ class RelabelHitsTest(unittest.TestCase):
         pairs, fams = rh.compare(old, new)
         self.assertEqual(dict(pairs), {("LTR", "DNA"): 60})
         self.assertEqual(dict(fams), {("f534", "LTR/Pao", "DNA"): 60})
+
+class RepairLibraryTest(unittest.TestCase):
+    def test_trim_excise_and_drop(self):
+        seq = "A" * 100 + "C" * 50 + "G" * 100 + "T" * 50          # 300 bp: a 50 bp guest inside, another at the end
+        nested = [(101, 150, "DNA", "repbase:X 95%")]
+        self.assertEqual(rl.repair(seq, nested, 80, 0.9)[0], "A" * 100 + "G" * 100 + "T" * 50)   # excised, flanks joined
+        attached = [(251, 300, "LINE", "self-whole:g1")]
+        self.assertEqual(rl.repair(seq, attached, 80, 0.9)[0], "A" * 100 + "C" * 50 + "G" * 100)  # trimmed
+        both = [(101, 150, "DNA", "repbase:X 95%"), (140, 160, "DNA", "self-fragment:g2"), (251, 300, "LINE", "self-whole:g1")]
+        repaired, merged, _ = rl.repair(seq, both, 80, 0.9)
+        self.assertEqual(merged, [[101, 160], [251, 300]])                                       # overlapping cuts merged
+        self.assertEqual(repaired, "A" * 100 + "G" * 90)
+        self.assertIsNone(rl.repair(seq, [(1, 280, "DNA", "repbase:X")], 80, 0.9)[0])            # 93% cut: dropped
+        self.assertIsNone(rl.repair(seq, [(1, 230, "DNA", "repbase:X")], 80, 0.9)[0])            # 70 bp left: dropped
+
+    def test_pieces_and_cut_table(self):
+        seq = "A" * 300
+        cuts = [(10, 60, "DNA", "protein:HAT_TP"), (100, 150, "LINE", "protein:RT;repbase:L1 90%")]
+        self.assertEqual(rl.repair(seq, cuts, 80, 0.9)[2], [(10, 60)])        # only the protein-only stretch is kept
+        import tempfile
+        p = Path(tempfile.mkdtemp()) / "seg.tsv"
+        p.write_text("family\tlabel\torigin\tlength\tstart\tend\tclass\tkind\tposition\tevidence\n"
+                     "f534\tLTR/Pao\tLTR pipeline\t7505\t6339\t7428\tDNA\tclassified\tattached\trepbase:hAT-8_AFC 97%\n"
+                     "f549\tDNA/PiggyBac\tLTR pipeline\t6249\t1\t4722\t\tunclassified\tattached\tself-fragment:g80\n"
+                     "f9\tLTR/Gypsy\tLTR pipeline\t9000\t3000\t3900\t\tconflict\tnested\trepbase:X\n")
+        self.assertEqual(dict(rl.read_cuts(p)), {"f534": [(6339, 7428, "DNA", "repbase:hAT-8_AFC 97%")]})
+
+
+class EdtaNestedTest(unittest.TestCase):
+    def test_compare(self):
+        before = {"a#LTR/Gypsy": 1000, "b#DNA": 800, "c#LINE": 500, "d#Unknown": 300}
+        after = {"a#LTR/Gypsy": 1000, "b#DNA": 650, "c": 500, "x_1#DNA": 200}        # b shortened, c renamed, d gone
+        rows, counts, restored = en.compare(before, after)
+        self.assertEqual(restored, {"c": "c#LINE"})
+        self.assertEqual(dict(counts), {"unchanged": 2, "shortened": 1, "removed": 1, "new": 1})
+        self.assertIn(["d#Unknown", 300, 0, "removed"], rows)
+        self.assertIn(["x_1#DNA", 0, 200, "new"], rows)
+
 
 class MergeEffect(unittest.TestCase):
     def test_lost_and_gained_against_the_union_of_sources(self):

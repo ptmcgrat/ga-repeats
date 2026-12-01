@@ -1,6 +1,6 @@
 # Repeats (project 1): established findings
 
-**Version 7, 2026-12-01** (B25: the shuffled-chromosome control; B26: a first count of composite families). Version 6, 2026-11-30: B19–B24, the seven builds, their merge and benchmark, the published insertions explained; C1 narrowed, C5 resolved. Version 5, 2026-11-25: B15–B18 on Quah et al.'s assembly fAstCal1.2; C4 narrowed. Version 4, 2026-11-23: C4, Quah et al.'s figures are for another assembly. Version 3, 2026-11-19: B5 checked independently; B12–B14 added; C2 resolved as B12; C5 added. A record of what our data show, kept for framing a paper. It is updated whenever a result
+**Version 8, 2026-12-01** (B27: what composites mislabel, measured by relabelling; C1 narrowed). Version 7, 2026-12-01: B25, the shuffled-chromosome control; B26, a first count of composite families. Version 6, 2026-11-30: B19–B24, the seven builds, their merge and benchmark, the published insertions explained; C1 narrowed, C5 resolved. Version 5, 2026-11-25: B15–B18 on Quah et al.'s assembly fAstCal1.2; C4 narrowed. Version 4, 2026-11-23: C4, Quah et al.'s figures are for another assembly. Version 3, 2026-11-19: B5 checked independently; B12–B14 added; C2 resolved as B12; C5 added. A record of what our data show, kept for framing a paper. It is updated whenever a result
 becomes solid, and it is not the specification: decisions and open questions stay in `repeats_spec.md`.
 
 **What counts as established:** measured on our data, with a stated method, from recorded inputs that the repository's
@@ -369,13 +369,32 @@ at least 80% covered at 95% BLAST identity, on at most 80% of the host):
   - fragments of other elements, such as the Rex1-5 piece in family 549.
 - **Of the 737 unsupported representatives (B24),** 28 are explained by an attached whole element (23 of 233 kb).
 
+**B27. Composite families mislabel about 21 Mb of the reference genome.** `RI_v21`'s masking of fAstCal1.2 was relabelled
+without masking again: each match was cut where it crosses a classified foreign stretch of its family's consensus, and
+each piece took the class of its stretch (the segment map `RI_v20_r2`: 782 of 10,120 families with a classified foreign
+stretch, 1,760 kb of consensus).
+- **The three published insertions all take the published class:** *tbx2a* DNA (in-sample), *mitfa*'s Rex1 LINE, *rx1*
+  LINE.
+- **26,980,486 bases change class group,** 3.06% of the assembly and 7.2% of the masked bases; 111,091 of 1,687,691 matches
+  are relabelled, 28,862 of them cut into pieces. About 21 Mb come from composite pieces; about 5.5 Mb from Unknown
+  families whose consensus Repbase or protein evidence covers at least 80% (Unknown to DNA 4.8 Mb, to LINE 0.75 Mb).
+- **The largest flows:** LTR to DNA 5.97 Mb, LINE to DNA 4.43 Mb, LTR to LINE 4.13 Mb, DNA to LINE 2.15 Mb, LINE to LTR
+  1.64 Mb.
+- **The largest movers are composites and mosaics:** `MC_MC3m_rnd-5_family-2566` (LINE/L2, 12.9 kb) carries four cichlid
+  DNA transposons identified by Repbase at 94-96% (piggyBac-N2, DNA20 twice, DNA13) and had captured 508 kb of their
+  copies; `YH_YH1m_ltr-1_family-321` (LTR/Gypsy) carries an L1 and a Rex1 (503 kb).
+- **The composition after relabelling:** DNA 18.59% (17.21% before), LINE 10.25% (10.20%), LTR 5.82% (6.70%), Unknown 5.33%
+  (5.97%); the excess of DNA over Quah et al.'s 12.09% grows to 6.5 points (C4).
+- **A first segment map,** which merged overlapping stretches whatever their evidence, had given family 549 a 4.7 kb LINE
+  stretch from one 0.4 kb Repbase hit; its counts (2,706 kb) are not used.
+
 ## C. Not yet established
 
 Each of these has a test planned or open, and none should be cited as a finding.
 
-- **C1. How many genome bases composite families mislabel.** Composites cause the wrong classes at the published
-  insertions (B22, B24) and are common (B26). The genome's mislabelled bases are to be measured with the segment map,
-  by relabelling `RI_v21`'s masking of fAstCal1.2 without masking again.
+- **C1. What the composite stretches without a class mislabel.** Composite stretches with a class mislabel about 21 Mb
+  (B27). Stretches seen only through Unknown families or unconfirmed fragments (1,707) and conflicting ones (137) are
+  not measured.
 - **C2.** Resolved: now B12.
 - **C3. Family 9801 may be SATA,** the centromeric satellite described in tilapias, whose monomer is 237 bp as far as I
   know. Its arrays' positions fit a centromeric satellite, but position alone doesn't prove it.
