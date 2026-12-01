@@ -1135,6 +1135,18 @@ class SegmentMapTest(unittest.TestCase):
         # Repbase and a protein disagree on one stretch: a conflict, no class
         st, _ = smap.classify("LTR/Gypsy", 9000, [], [(3000, 3600, "X", "DNA/hAT", 90.0)], [(3300, 3900, "P", "LINE/L1")], labels)
         self.assertEqual([(s["kind"], s["class"]) for s in st], [("conflict", "")])
+        # the real 549: one Repbase LINE hit, LINE fragments on it, and LTR-labelled fragments spreading over 1-4,722 that
+        # nothing curated confirms: one short LINE stretch and a separate unclassified one, never one long LINE stretch
+        labels.update({"g149": "LTR/Gypsy", "g80": "LTR/Gypsy", "g497": "LINE/Rex-Babar"})
+        st, _ = smap.classify("DNA/PiggyBac", 6249,
+                              [(700, 1150, "g497", "fragment"), (1, 2000, "g149", "fragment"), (1500, 4722, "g80", "fragment")],
+                              [(715, 1133, "Rex1-5_AFC", "LINE/Rex-Babar", 99.0)], [], labels)
+        self.assertEqual([(s["start"], s["end"], s["class"], s["kind"]) for s in st],
+                         [(1, 4722, "", "unclassified"), (700, 1150, "LINE", "classified")])
+        # LINE evidence lying on the family's own PiggyBac transposase: a conflict, not a relabel
+        st, _ = smap.classify("DNA/PiggyBac", 6249, [], [(1300, 2000, "R", "LINE/L1", 85.0)],
+                              [(1253, 4247, "PiggyBac_TP", "DNA/PiggyBac")], labels)
+        self.assertEqual([(s["start"], s["end"], s["kind"]) for s in st], [(1300, 2000, "conflict")])
         # 581, labelled Unknown, is the hAT-8 itself: relabelling evidence, no stretches
         st, rel = smap.classify("Unknown", 1109, [], [(1, 1092, "hAT-8_AFC", "DNA/hAT-Ac", 97.0)], [], labels)
         self.assertEqual((st, rel), ([], ("DNA", round(1092 / 1109, 3))))

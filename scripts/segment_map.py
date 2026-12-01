@@ -23,9 +23,14 @@ relabelling evidence, with the share of the family it covers. Each stretch is at
 Usage (from the repository root):
   python scripts/segment_map.py --version RI_v20 --lineage <repbase_lineage.fa>          # dry run
   python scripts/segment_map.py --version RI_v20 --lineage <repbase_lineage.fa> --go
+  ... --reuse --name RI_v20_r2 --go     # the map again from the searches already in the work folder, under a new name
 
-Writes, never overwriting, in <scratch>/comparisons/segment_map/: <version>_segments.tsv (family, stretch, class or
-none, kind, position, evidence) and <version>_families.tsv (one row per family with a foreign stretch or relabelling
+Stretches merge only with stretches of the same class; a fragment is confirmed when at least half of it lies on curated
+(Repbase or protein) evidence of its class; unconfirmed fragments and stretches seen only through Unknown families stay
+separate, unclassified; a stretch lying mostly on curated evidence of the family's own class is a conflict.
+
+Writes, never overwriting, in <scratch>/comparisons/segment_map/: <name>_segments.tsv (name: --name, default the version) (family, stretch, class or
+none, kind, position, evidence) and <name>_families.tsv (one row per family with a foreign stretch or relabelling
 evidence). Work in <scratch>/<version>/segment_map/.
 """
 import argparse
@@ -61,6 +66,8 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--end-margin", type=int, default=200)
     parser.add_argument("--end-fraction", type=float, default=0.05)
     parser.add_argument("--watch", nargs="*", default=WATCH)
+    parser.add_argument("--name", help="name of the outputs (default: the version)")
+    parser.add_argument("--reuse", action="store_true", help="read the searches already in the work folder")
     c.add_common_args(parser)
     return parser.parse_args(argv)
 
@@ -149,38 +156,62 @@ def classify(own_label: str, length: int, selfs, repbase, proteins, labels: Dict
         best = by.most_common(1)[0][0]
         share = span((s, e) for s, e, g, _a, _b in classed if g == best) / length
         return [], (best, round(share, 3))
-    strong = [ev for ev in evidence if ev[3] in ("repbase", "protein") and ev[2] and ev[2] != own]
-    native = [ev for ev in evidence if ev[3] in ("repbase", "protein") and ev[2] == own]
+    curated = [ev for ev in evidence if ev[3] in ("repbase", "protein") and ev[2]]
+    strong = [ev for ev in curated if ev[2] != own]
+    native = [(ev[0], ev[1]) for ev in curated if ev[2] == own]
 
-    def overlap(a, b) -> int:
-        return max(0, min(a[1], b[1]) - max(a[0], b[0]) + 1)
-    stretches = [{"start": s, "end": e, "class": g, "source": src, "detail": d} for s, e, g, src, d in strong]
+    def covered(iv, ivs) -> int:                 # bases of iv covered by the union of ivs
+        return span((max(iv[0], a), min(iv[1], b)) for a, b in ivs if a <= iv[1] and b >= iv[0])
+
+    def size(iv) -> int:
+        return iv[1] - iv[0] + 1
+    classified, unclassified = [], []
+    for s, e, g, src, d in strong:
+        classified.append((s, e, g, f"{src}:{d}"))
     for s, e, g, src, d in evidence:
         if not src.startswith("self") or g == own:
             continue
-        if any(overlap((s, e), x) >= 0.5 * (e - s + 1) for x in native):
-            continue                                    # the curated evidence calls this stretch the family's own
-        confirmed = src == "self-whole" or any(x[2] == g and overlap((s, e), x) > 0 for x in strong)
-        stretches.append({"start": s, "end": e, "class": g if g and confirmed else "", "source": src, "detail": d})
-    edge = max(margin, fraction * length)
-    merged: List[dict] = []
-    for st in sorted(stretches, key=lambda st: (st["start"], st["end"])):
-        if merged and st["start"] <= merged[-1]["end"]:
-            m = merged[-1]
-            m["end"] = max(m["end"], st["end"])
-            m["evidence"].append(f"{st['source']}:{st['detail']}")
-            if st["class"]:
-                m["classes"].add(st["class"])
+        if covered((s, e), native) >= 0.5 * size((s, e)):
+            continue                                    # curated evidence calls this stretch the family's own
+        same = [(x[0], x[1]) for x in strong if x[2] == g]
+        if g and (src == "self-whole" or covered((s, e), same) >= 0.5 * size((s, e))):
+            classified.append((s, e, g, f"{src}:{d}"))
         else:
-            merged.append({"start": st["start"], "end": st["end"], "classes": {st["class"]} if st["class"] else set(),
-                           "evidence": [f"{st['source']}:{st['detail']}"]})
+            unclassified.append((s, e, f"{src}:{d}"))
+    merged: List[dict] = []                             # only stretches of the same class merge
+    for s, e, g, ev in sorted(classified, key=lambda x: (x[2], x[0])):
+        if merged and merged[-1]["class"] == g and s <= merged[-1]["end"]:
+            merged[-1]["end"] = max(merged[-1]["end"], e)
+            merged[-1]["evidence"].append(ev)
+        else:
+            merged.append({"start": s, "end": e, "class": g, "kind": "classified", "evidence": [ev]})
+    resolved: List[dict] = []                           # overlapping stretches of different classes: one conflict
+    for m in sorted(merged, key=lambda m: m["start"]):
+        if resolved and m["start"] <= resolved[-1]["end"]:
+            r = resolved[-1]
+            r["end"] = max(r["end"], m["end"])
+            r["evidence"] += m["evidence"]
+            r["kind"], r["class"] = "conflict", ""
+        else:
+            resolved.append(dict(m))
+    for r in resolved:                                  # mostly on curated evidence of the family's own class: a conflict
+        if r["kind"] == "classified" and covered((r["start"], r["end"]), native) >= 0.5 * size((r["start"], r["end"])):
+            r["kind"], r["class"] = "conflict", ""
+            r["evidence"].append(f"native:{own}")
+    loose: List[dict] = []                              # unclassified stretches merge among themselves only
+    for s, e, ev in sorted(unclassified):
+        if loose and s <= loose[-1]["end"]:
+            loose[-1]["end"] = max(loose[-1]["end"], e)
+            loose[-1]["evidence"].append(ev)
+        else:
+            loose.append({"start": s, "end": e, "class": "", "kind": "unclassified", "evidence": [ev]})
+    taken = [(r["start"], r["end"]) for r in resolved]
+    loose = [u for u in loose if covered((u["start"], u["end"]), taken) < 0.5 * size((u["start"], u["end"]))]
+    edge = max(margin, fraction * length)
     out = []
-    for m in merged:
-        classes = m["classes"]
-        cls = next(iter(classes)) if len(classes) == 1 else ""
-        kind = "conflict" if len(classes) > 1 else ("classified" if cls else "unclassified")
+    for m in sorted(resolved + loose, key=lambda m: m["start"]):
         position = "attached" if m["start"] <= edge or m["end"] >= length - edge else "nested"
-        out.append({"start": m["start"], "end": m["end"], "class": cls, "kind": kind, "position": position,
+        out.append({"start": m["start"], "end": m["end"], "class": m["class"], "kind": m["kind"], "position": position,
                     "evidence": ";".join(m["evidence"])})
     return out, None
 
@@ -194,13 +225,20 @@ def main(argv=None) -> None:
     _, _, library = c.library_files(args.version)
     work = args.scratch / args.version / "segment_map"
     out_dir = args.scratch / "comparisons" / "segment_map"
-    targets = [out_dir / f"{args.version}_segments.tsv", out_dir / f"{args.version}_families.tsv"]
+    name_out = args.name or args.version
+    targets = [out_dir / f"{name_out}_segments.tsv", out_dir / f"{name_out}_families.tsv"]
     for t in targets:
         if t.exists():
             c.stop(f"{t} exists; results are never overwritten")
-    if work.exists():
-        c.stop(f"{work} exists from an earlier attempt; clear it with: rm -r {work}")
     query = work / "families.fa"
+    needed = [query, work / "self.tsv", work / "families.fa.out"] + ([] if args.no_protein else [work / "blastx.tsv"])
+    if args.reuse:
+        missing = [str(f) for f in needed if not f.exists()]
+        if missing:
+            c.stop("--reuse needs the earlier searches; missing: " + ", ".join(missing))
+    elif work.exists():
+        c.stop(f"{work} exists from an earlier attempt: add --reuse --name <new name> to map again from its searches, "
+               f"or clear it with: rm -r {work}")
     pa = max(1, args.threads // c.RMBLAST_CORES_PER_JOB)
     cmds = [("makeblastdb", c.container(args.sif, "makeblastdb", "-in", str(query), "-dbtype", "nucl", "-out", str(work / "self"))),
             ("blastn", c.container(args.sif, "blastn", "-task", "megablast", "-query", str(query), "-db", str(work / "self"),
@@ -219,16 +257,25 @@ def main(argv=None) -> None:
           f"whole guests >= {100 * args.min_guest_coverage:.0f}%, fragments >= {args.min_fragment} bp), Repbase of the lineage "
           f"({args.lineage.name}; >= {args.min_repbase_bp} bp at >= {args.min_repbase_identity:g}%)"
           + ("" if args.no_protein else f" and transposon proteins (evalue <= {args.protein_evalue:g})"))
-    for name, cmd in cmds:
-        c.run(cmd, False, work / f"{name}.log")
+    if args.reuse:
+        print(f"reusing the searches in {work}; outputs named {name_out}")
+    else:
+        for name, cmd in cmds:
+            c.run(cmd, False, work / f"{name}.log")
     if not args.go:
         print("dry run: nothing was run or written. Add --go to map.")
         return
 
-    work.mkdir(parents=True)
     fams = c.read_families(library)
     short = {f.name: f"f{i:06d}" for i, f in enumerate(fams, start=1)}
     back = {v: k for k, v in short.items()}
+    if args.reuse:
+        with open(query) as handle:
+            names = [line[1:].strip() for line in handle if line.startswith(">")]
+        if names != [short[f.name] for f in fams]:
+            c.stop(f"{query} does not hold this library's families in order; map from new searches instead")
+    else:
+        work.mkdir(parents=True)
     seqs, name = {}, None
     with open(library) as handle:
         for line in handle:
@@ -237,12 +284,13 @@ def main(argv=None) -> None:
                 seqs[name] = []
             elif name:
                 seqs[name].append(line.strip())
-    with open(query, "x") as out:
-        for f in fams:
-            out.write(f">{short[f.name]}\n{''.join(seqs[f.name])}\n")
-    for name, cmd in cmds:
-        print(f"{name} ...", flush=True)
-        c.run(cmd, True, work / f"{name}.log")
+    if not args.reuse:
+        with open(query, "x") as out:
+            for f in fams:
+                out.write(f">{short[f.name]}\n{''.join(seqs[f.name])}\n")
+        for name, cmd in cmds:
+            print(f"{name} ...", flush=True)
+            c.run(cmd, True, work / f"{name}.log")
     labels = {short[f.name]: f.label for f in fams}
     with open(work / "self.tsv") as handle:
         selfs = self_stretches(handle, args.min_identity, args.min_guest_coverage, args.min_fragment, args.max_host_share)
