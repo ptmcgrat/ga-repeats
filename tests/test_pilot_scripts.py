@@ -1227,6 +1227,11 @@ class EdtaNestedTest(unittest.TestCase):
         self.assertIn(["d#Unknown", 300, 0, "removed"], rows)
         self.assertIn(["x_1#DNA", 0, 200, "new"], rows)
 
+    def test_blast_folder_ends_in_a_slash(self):
+        # cleanup_nested.pl checks -X "${blastplus}blastn": the folder must end in '/'
+        self.assertEqual(en.blast_folder("/usr/local/bin\n"), "/usr/local/bin/")
+        self.assertEqual(en.blast_folder("/usr/local/bin/"), "/usr/local/bin/")
+
 
 class MergeEffect(unittest.TestCase):
     def test_lost_and_gained_against_the_union_of_sources(self):

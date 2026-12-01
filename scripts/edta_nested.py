@@ -3,7 +3,7 @@
 
 EDTA (Ou et al. 2019, Genome Biology 20:275) cleans its TIR and Helitron candidates with cleanup_nested.pl (in util/
 in older releases, bin/ in recent ones). EDTA_processK.pl calls it as
-    perl cleanup_nested.pl -in <library> -threads <n> -minlen 80 -cov 0.95 -blastplus <blast+ folder>
+    perl cleanup_nested.pl -in <library> -threads <n> -minlen 80 -cov 0.95 -blastplus <blast+ folder>/
 and it writes <library>.cln. This runs the script with exactly those options on a version's library, inside EDTA's
 BioContainer, and makes the cleaned library a new version. What the script does is read from its own code first
 (--inspect), not assumed: the maize TE consortium's curation (MTEC) uses it in a step it calls removing redundant
@@ -51,6 +51,12 @@ def in_container(sif: Path, script: str) -> str:
     return result.stdout.strip()
 
 
+def blast_folder(text: str) -> str:
+    """The folder holding blastn, ending in '/': cleanup_nested.pl checks -X "${blastplus}blastn", joining the two
+    without a slash (with /usr/local/bin it looks for /usr/local/binblastn)."""
+    return text.strip().rstrip("/") + "/"
+
+
 def locate(sif: Path) -> Tuple[str, str]:
     found = in_container(sif, "find /usr/local /opt -name cleanup_nested.pl 2>/dev/null").splitlines()   # not the bound home
     blast = in_container(sif, 'dirname "$(command -v blastn)"')
@@ -58,7 +64,7 @@ def locate(sif: Path) -> Tuple[str, str]:
         c.stop(f"cleanup_nested.pl not found in {sif}")
     if not blast or blast == ".":
         c.stop(f"blastn not found in {sif}")
-    return sorted(found)[0], blast
+    return sorted(found)[0], blast_folder(blast)
 
 
 def compare(before: dict, after: dict) -> Tuple[list, Counter, dict]:
