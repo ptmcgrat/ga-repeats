@@ -12,7 +12,8 @@ Tool sources, databases and test runs are under `~/scratch/ga-repeats/tools` and
 The exported specifications (`conda env export`, 2026-11-23) are in this repository:
 `envs/repeat_family_merging_mchelper.yml` and `envs/repeat_family_merging_tetrimmer.yml`. To rebuild an environment
 exactly: `conda env create -f envs/<file>`. The TEtrimmer environment also holds TEsorter 2.0.0 (a dependency of
-TEtrimmer), a classifier by transposon protein domains, should a classification step need it.
+TEtrimmer), a classifier by transposon protein domains; `tesorter_check.py` uses it on its own (`conda run -n
+repeat_family_merging_tetrimmer TEsorter ... -db rexdb-metazoa`, the options checked against its help).
 
 ## Why two environments
 

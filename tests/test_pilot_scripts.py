@@ -58,6 +58,10 @@ import segment_map as smap  # noqa: E402
 import relabel_hits as rh  # noqa: E402
 import repair_library as rl  # noqa: E402
 import edta_nested as en  # noqa: E402
+import ensembl_split as esp  # noqa: E402
+import fhl2b_test as fht  # noqa: E402
+import tesorter_check as tsc  # noqa: E402
+import repair_audit as rau  # noqa: E402
 
 DATA = HERE / "data"
 
@@ -1231,6 +1235,77 @@ class EdtaNestedTest(unittest.TestCase):
         # cleanup_nested.pl checks -X "${blastplus}blastn": the folder must end in '/'
         self.assertEqual(en.blast_folder("/usr/local/bin\n"), "/usr/local/bin/")
         self.assertEqual(en.blast_folder("/usr/local/bin/"), "/usr/local/bin/")
+
+
+class EnsemblSplitTest(unittest.TestCase):
+    def test_intervals_and_kinds(self):
+        self.assertEqual(esp.merge([(5, 10), (0, 3), (8, 12)]), [(0, 3), (5, 12)])
+        self.assertEqual(esp.subtract([(0, 100)], [(10, 20), (50, 60)]), [(0, 10), (20, 50), (60, 100)])
+        ours, ens = [(100, 200), (500, 600)], [(95, 210), (1000, 1300), (605, 700)]
+        only_ens = esp.subtract(esp.merge(ens), ours)   # inputs merged and sorted, as main() gives them
+        got = esp.kinds(only_ens, ours, 10)
+        self.assertEqual(got, [(95, 100, "edge"), (200, 210, "edge"), (605, 700, "near"), (1000, 1300, "whole")])
+        self.assertEqual(esp.length_class(5), "1-10")
+        self.assertEqual(esp.length_class(5000), ">1000")
+
+    def test_sequence_measures(self):
+        import random
+        rng = random.Random(3)
+        noisy = "".join(rng.choice("ACGT") for _ in range(64))
+        self.assertGreater(esp.dust("CA" * 32), 10 * esp.dust(noisy))      # a dinucleotide run scores far higher
+        self.assertAlmostEqual(esp.gc("GGCCAT"), 4 / 6)
+
+
+class Fhl2bTest(unittest.TestCase):
+    def test_records_and_insertion(self):
+        import tempfile
+        p = Path(tempfile.mkdtemp()) / "f.fa"
+        p.write_text(">KM1.1 Cynotilapia pulpican isolate Cynpul_fhl2b_AFC-SINE+ fhl2b gene upstream region\nACGT\nAC\n"
+                     ">KM2.1 Pseudocrenilabrus philander isolate Pse_phi_fhl2b_AFC-SINE- fhl2b gene upstream region\nGGG\n")
+        recs = fht.read_records(p)
+        self.assertEqual({k: (v["species"], v["status"], v["seq"]) for k, v in recs.items()},
+                         {"KM1.1": ("Cynotilapia pulpican", "+", "ACGTAC"), "KM2.1": ("Pseudocrenilabrus philander", "-", "GGG")})
+        # aligned 1-390 and 712-1057: the insertion is 391-711; uncovered ends never count
+        self.assertEqual(fht.insertion(1057, [(1, 390), (712, 1000)], 200), (391, 711))
+        self.assertIsNone(fht.insertion(1057, [(300, 1057)], 200))                 # only an uncovered start: an end
+        self.assertIsNone(fht.insertion(1057, [(1, 600)], 200))                    # only an uncovered tail: an end
+
+    def test_score(self):
+        rows = [("s", 380, 700, "AFC-SINE-like", "SINE/tRNA"), ("s", 0, 100, "x", "LINE/L2")]
+        self.assertEqual(fht.score(rows, (391, 711)), (310, 310, "AFC-SINE-like", "SINE/tRNA"))
+        self.assertEqual(fht.score(rows, None)[:2], (420, 320))
+
+
+class TesorterCheckTest(unittest.TestCase):
+    def test_groups_and_cls(self):
+        self.assertEqual([tsc.ts_group(o) for o in ("LTR", "TIR", "Helitron", "Penelope", "mixture", "weird")],
+                         ["LTR", "DNA", "Other", "LINE", "mixture", "Other"])
+        import tempfile
+        p = Path(tempfile.mkdtemp()) / "x.cls.tsv"
+        p.write_text("#TE\tOrder\tSuperfamily\tClade\tComplete\tStrand\tDomains\n"
+                     "f000001\tLTR\tGypsy\tTat\tyes\t+\tGAG|RT|INT\nf000002\tmixture\tmixture\tmixture\tunknown\t?\tRT|TPase\n")
+        cls = tsc.read_cls(p)
+        self.assertEqual(cls["f000001"]["Superfamily"], "Gypsy")
+        import _common as c
+        fams = [c.Family("A_ltr-1_family-1#LTR/Gypsy", "A_ltr-1_family-1", "LTR/Gypsy", "LTR", 6000),
+                c.Family("A_ltr-1_family-2#LINE/L2", "A_ltr-1_family-2", "LINE/L2", "LINE", 5000),
+                c.Family("A_rnd-1_family-3#Unknown", "A_rnd-1_family-3", "Unknown", "Unknown", 900)]
+        short = {f.name: f"f{i:06d}" for i, f in enumerate(fams, start=1)}
+        cls["f000003"] = {"Order": "TIR"}
+        rows, s = tsc.summarise(fams, cls, short)
+        self.assertEqual((s["n"]["classified"], s["n"]["agree"], s["n"]["compared"], s["n"]["mixture"]), (3, 1, 1, 1))
+        self.assertEqual(dict(s["unknown"]), {"DNA": 1})
+        self.assertEqual(dict(s["ltrp"]), {("LINE", "mixture"): 1})
+
+
+class RepairAuditTest(unittest.TestCase):
+    def test_draw_and_describe(self):
+        fams = [f"f{i}" for i in range(100)]
+        self.assertEqual(rau.draw(fams, 5, 1), rau.draw(fams, 5, 1))              # reproducible
+        self.assertEqual(len(rau.draw(fams, 5, 1)), 5)
+        guests = {"MC_MC3m_rnd-1_family-581": ("Unknown", 1109)}
+        self.assertEqual(rau.describe("repbase:Repbase_hAT-8_AFC 97%;self-whole:MC_MC3m_rnd-1_family-581", guests),
+                         "repbase:Repbase_hAT-8_AFC 97%; self-whole:MC_MC3m_rnd-1_family-581 (Unknown, 1,109 bp)")
 
 
 class MergeEffect(unittest.TestCase):

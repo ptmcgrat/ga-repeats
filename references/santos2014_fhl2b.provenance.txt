@@ -1,0 +1,7 @@
+santos2014_fhl2b.fa: the 18 GenBank records KM263999.1-KM264016.1 (Santos et al. 2014: the region upstream of fhl2b in 18
+cichlid species; each isolate name says whether it carries the AFC-SINE insertion: AFC-SINE+ or AFC-SINE-).
+Fetched 2026-11-19 by the student with NCBI E-utilities:
+  ids=$(printf "KM2%05d," $(seq 63999 64016)); ids=${ids%,}
+  curl -s "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=nuccore&id=${ids}&rettype=fasta&retmode=text"
+18 records, 9 carriers and 9 not; sha256 de52c4c374532a989a59f74c117f7ce02a712e89d6d0829243f1c1dfba644ebc
+Used as a held-out test (fhl2b_test.py): no library was built, merged or repaired with these sequences.

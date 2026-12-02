@@ -1,6 +1,6 @@
 # Repeats (project 1): established findings
 
-**Version 8, 2026-12-01** (B27: what composites mislabel, measured by relabelling; C1 narrowed). Version 7, 2026-12-01: B25, the shuffled-chromosome control; B26, a first count of composite families. Version 6, 2026-11-30: B19–B24, the seven builds, their merge and benchmark, the published insertions explained; C1 narrowed, C5 resolved. Version 5, 2026-11-25: B15–B18 on Quah et al.'s assembly fAstCal1.2; C4 narrowed. Version 4, 2026-11-23: C4, Quah et al.'s figures are for another assembly. Version 3, 2026-11-19: B5 checked independently; B12–B14 added; C2 resolved as B12; C5 added. A record of what our data show, kept for framing a paper. It is updated whenever a result
+**Version 9, 2026-12-02** (B28: our repair against EDTA's nested-insertion cleanup; B29: LTR-pipeline families with other labels). Version 8, 2026-12-01: B27, what composites mislabel, measured by relabelling; C1 narrowed. Version 7, 2026-12-01: B25, the shuffled-chromosome control; B26, a first count of composite families. Version 6, 2026-11-30: B19–B24, the seven builds, their merge and benchmark, the published insertions explained; C1 narrowed, C5 resolved. Version 5, 2026-11-25: B15–B18 on Quah et al.'s assembly fAstCal1.2; C4 narrowed. Version 4, 2026-11-23: C4, Quah et al.'s figures are for another assembly. Version 3, 2026-11-19: B5 checked independently; B12–B14 added; C2 resolved as B12; C5 added. A record of what our data show, kept for framing a paper. It is updated whenever a result
 becomes solid, and it is not the specification: decisions and open questions stay in `repeats_spec.md`.
 
 **What counts as established:** measured on our data, with a stated method, from recorded inputs that the repository's
@@ -388,8 +388,42 @@ stretch, 1,760 kb of consensus).
 - **A first segment map,** which merged overlapping stretches whatever their evidence, had given family 549 a 4.7 kb LINE
   stretch from one 0.4 kb Repbase hit; its counts (2,706 kb) are not used.
 
+**B28. Our composite repair changes labels without changing what is masked; EDTA's nested-insertion cleanup masks a
+little less and leaves composites.** Both repaired `RI_v20` (the seven builds merged, no Repbase); the Repbase subset was
+then added to each and fAstCal1.2 masked:
+
+| | `RI_v21` (unrepaired) | `RI_v23` (our repair) | `RI_v25` (EDTA's cleanup) |
+|---|---|---|---|
+| families | 10,365 | 10,355 | 7,355 |
+| median family length | 835 bp | 819 bp | 649 bp |
+| masked | 42.53% | 42.49% | 42.20% |
+| Ensembl's masked bases also masked | 91.71% | 91.67% | 91.22% |
+| masked bases Ensembl also masks | 91.12% | 91.16% | 91.35% |
+| shuffled / reversed control, TEs | 0.051% / 0.399% | 0.050% / 0.387% | 0.042% / 0.311% |
+| families with a classified foreign stretch (segment map without proteins) | 756 (`RI_v20`) | 72 (`RI_v22`) | 348 (`RI_v24`) |
+| LTR / DNA / Unknown share of the assembly | 6.70 / 17.21 / 5.97% | 5.76 / 17.83 / 6.24% | 7.61 / 17.06 / 5.56% |
+
+- **Our repair (`repair_library.py`)** cut the classified foreign stretches of 782 families (705 repaired, 77 dropped,
+  67 protein-only stretches kept as Unknown families) and relabelled nothing.
+- **EDTA's `cleanup_nested.pl`** (EDTA 2.2.0, with EDTA's own options) removes any part of a family that contains 95% or
+  more of another, whatever the class, and the redundancy that follows; it left 7,110 of 10,120 families. It reduced
+  family 534 to 403 bp and removed family 581, left family 413 whole, and at *rx1* another composite wins.
+- **At the published insertions,** `RI_v23` gives *mitfa*'s Rex1 and *rx1* the class LINE/Rex-Babar and *tbx2a* Unknown
+  (family 581, not relabelled); `RI_v25` gives *tbx2a* DNA (Repbase's hAT-8_AFC, added after the cleanup) and *mitfa*
+  and *rx1* LTR/Pao and DNA/PiggyBac. **These three insertions were used to develop the segment map's rules** (families
+  534, 413, 7084, 549 and 581), so they show that the rules do what they were designed to do, not that the repaired
+  labels are right elsewhere; that is being tested independently (C6).
+
+**B29. Families from the LTR pipeline that carry a non-LTR label mask 0.71% of the assembly.** In `RI_v23`'s masking of
+fAstCal1.2, LTR-pipeline families mask 3.76% labelled LTR, 0.39% labelled LINE, 0.30% labelled DNA and 0.02% other;
+RepeatScout/RECON families labelled LTR mask 1.87% and Repbase entries 0.13%. If the LTR-pipeline families with other
+labels are LTR elements, the LTR share would be about 6.5% rather than 5.76%.
+
 ## C. Not yet established
 
+- **C6. Whether the repaired labels are right beyond the families the rules were developed on.** Being tested with a
+  held-out insertion (the AFC-SINE upstream of *fhl2b*, Santos et al. 2014, never used to build or repair a library),
+  TEsorter's classification by protein domains (its own database), and a random audit of repaired families.
 Each of these has a test planned or open, and none should be cited as a finding.
 
 - **C1. What the composite stretches without a class mislabel.** Composite stretches with a class mislabel about 21 Mb
