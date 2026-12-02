@@ -339,8 +339,8 @@ class LabelAgreement(unittest.TestCase):
         self.assertEqual(dict(pairs), {("f1", "LTR/Gypsy", "g1", "DNA/TcMar"): 5})
 
     def test_small_classes_are_grouped_as_other(self):
-        self.assertEqual([la.group(x) for x in ("Simple_repeat", "SINE?", "RC/Helitron", "LINE/L2", "Unknown")],
-                         ["Other", "Other", "Other", "LINE", "Unknown"])
+        self.assertEqual([la.group(x) for x in ("Simple_repeat", "SINE?", "RC/Helitron", "LINE/L2", "Unknown", "PLE")],
+                         ["Other", "SINE", "Other", "LINE", "Unknown", "LINE"])     # 2026-12-02: PLE with LINE, SINE? with SINE
 
 
 def _m(name, label, length, source):
@@ -1114,8 +1114,16 @@ class SegmentMapTest(unittest.TestCase):
 
     def test_repbase_and_protein_parsing(self):
         out = ["  9415  1.8  1.8  0.2  f001  6337  7428  (77)  +  hAT-8_AFC  DNA/hAT-Ac  1  1092  (36)  1\n",
-               "   300 10.0  0.0  0.0  f001   100   250  (9)  +  Short  LINE/L1  1  150  (0)  2\n"]
-        self.assertEqual(smap.repbase_stretches(out, 300, 80.0)["f001"], [(6337, 7428, "hAT-8_AFC", "DNA/hAT-Ac", 98.2)])
+               # 151 bp covering a whole 150 bp entry: a short element (F4) counts
+               "   300 10.0  0.0  0.0  f001   100   250  (9)  +  Short  LINE/L1  1  150  (0)  2\n",
+               # 151 bp of a 2,000 bp entry: a fragment of a long element does not
+               "   300 10.0  0.0  0.0  f001   400   550  (9)  +  Long  LINE/L1  1  150  (1850)  3\n",
+               # the AFC-SINE: 300 bp of a 320 bp entry on the reverse strand ((left) end begin)
+               "  2500  3.0  0.0  0.0  f002  3860  4159  (94)  C  SINE2AFC  SINE  (20)  300  1  4\n"]
+        got = smap.repbase_stretches(out, 300, 80.0)
+        self.assertEqual(got["f001"], [(6337, 7428, "hAT-8_AFC", "DNA/hAT-Ac", 98.2), (100, 250, "Short", "LINE/L1", 90.0)])
+        self.assertEqual(got["f002"], [(3860, 4159, "SINE2AFC", "SINE", 97.0)])
+        self.assertNotIn("f001", smap.repbase_stretches(out[2:3], 300, 80.0))
         prot = ["f001\tHAT1_TP#DNA/hAT\t1e-40\t300\t7400\t6400\n", "f001\tweak#LINE\t1e-3\t30\t1\t90\n"]
         self.assertEqual(smap.protein_stretches(prot, 1e-10)["f001"], [(6400, 7400, "HAT1_TP", "DNA/hAT")])
 
@@ -1156,6 +1164,47 @@ class SegmentMapTest(unittest.TestCase):
         # 581, labelled Unknown, is the hAT-8 itself: relabelling evidence, no stretches
         st, rel = smap.classify("Unknown", 1109, [], [(1, 1092, "hAT-8_AFC", "DNA/hAT-Ac", 97.0)], [], labels)
         self.assertEqual((st, rel), ([], ("DNA", round(1092 / 1109, 3))))
+
+
+class SegmentRulesFixTest(unittest.TestCase):
+    """The rule fixes of 2026-12-02 (F1-F4), on the random audit's real cases."""
+    def rows(self, *hits):
+        return ["\t".join(str(x) for x in h) + "\n" for h in hits]
+
+    def test_f1_a_repeated_guest_gives_one_stretch_per_copy(self):
+        # family 12661 (3,366 bp) holds the 365 bp SINE guest twice: two stretches, not 571-3,366
+        lines = self.rows(("h12661", "g1238", 99.0, 365, 3, 0, 571, 935, 1, 365, 3366, 365, 650, 361),
+                          ("h12661", "g1238", 99.0, 365, 3, 0, 3002, 3366, 1, 365, 3366, 365, 650, 361))
+        self.assertEqual(smap.self_stretches(lines, 95.0, 0.80, 300, 0.80)["h12661"],
+                         [(571, 935, "g1238", "whole"), (3002, 3366, "g1238", "whole")])
+        self.assertEqual(smap.blocks([(1, 100), (105, 200), (400, 500)]), [(1, 200), (400, 500)])
+
+    def test_f3a_ltr_evidence_is_native_in_ltr_pipeline_families(self):
+        # family 359: built by the LTR pipeline, labelled LINE/Rex-Babar, Repbase calls stretches ERV1 (LTR)
+        repbase = [(1159, 2363, "ERV1-5_AFC-I", "LTR/ERV1", 91.0), (3487, 4168, "ERV1-5_AFC-I", "LTR/ERV1", 91.0)]
+        st, _ = smap.classify("LINE/Rex-Babar", 11015, [], repbase, [], {}, ltr_structure=True)
+        self.assertEqual(st, [])                                           # nothing to cut
+        st, _ = smap.classify("LINE/Rex-Babar", 11015, [], repbase, [], {}, ltr_structure=False)
+        self.assertEqual({s["class"] for s in st}, {"LTR"})                # outside the LTR pipeline: foreign
+
+    def test_f3c_ltrs_at_both_ends_mean_ltr_structure(self):
+        # family 7727 (RepeatScout/RECON, LINE/Rex-Babar, 5,682 bp): LTR evidence at both ends, 24% of it
+        repbase = [(11, 329, "ERV1-2_AFC-LTR", "LTR/ERV1", 84.0), (4611, 5653, "ERV1-2_AFC-LTR", "LTR/ERV1", 90.0)]
+        st, _ = smap.classify("LINE/Rex-Babar", 5682, [], repbase, [], {})
+        self.assertEqual(st, [])                                           # an LTR element: nothing cut
+        st, _ = smap.classify("LINE/Rex-Babar", 5682, [], repbase[1:], [], {})
+        self.assertEqual([s["class"] for s in st], ["LTR"])                # LTR at one end only: still foreign
+
+    def test_f3b_a_class_over_most_of_the_family_is_flagged_not_cut(self):
+        repbase = [(1, 2500, "X", "DNA/hAT-Ac", 90.0), (3000, 5200, "Y", "DNA/hAT-Ac", 90.0)]      # 4,701 of 6,000 bp
+        st, _ = smap.classify("LINE/L2", 6000, [], repbase, [], {})
+        self.assertEqual({(s["class"], s["kind"]) for s in st}, {("DNA", "label suspect")})
+        st, _ = smap.classify("LINE/L2", 6000, [], repbase[:1], [], {})  # 2,500 of 6,000: a composite, cut
+        self.assertEqual([(s["class"], s["kind"]) for s in st], [("DNA", "classified")])
+
+    def test_f2_penelope_evidence_is_native_in_ple_families(self):
+        st, _ = smap.classify("PLE", 224, [], [], [(2, 220, "Penelope-5_XT_pol", "LINE/Penelope")], {})
+        self.assertEqual(st, [])
 
 
 class RelabelHitsTest(unittest.TestCase):
@@ -1278,6 +1327,11 @@ class Fhl2bTest(unittest.TestCase):
 
 class TesorterCheckTest(unittest.TestCase):
     def test_groups_and_cls(self):
+        self.assertEqual(tsc.run_args("rexdb-metazoa", 16)[:3], ["families.fa", "--legacy", "-dp2"])
+        help2 = "usage: TEsorter2 [-db DB] [-pre PREFIX] [-p PROCESSORS] [-dp2] [--legacy] rexdb-metazoa"
+        self.assertEqual(tsc.missing_options(help2, "rexdb-metazoa"), [])
+        self.assertEqual(tsc.missing_options("usage: TEsorter [-db DB] [-p N] [-pre P] rexdb-metazoa", "rexdb-metazoa"),
+                         ["--legacy", "-dp2"])
         self.assertEqual([tsc.ts_group(o) for o in ("LTR", "TIR", "Helitron", "Penelope", "mixture", "weird")],
                          ["LTR", "DNA", "Other", "LINE", "mixture", "Other"])
         import tempfile

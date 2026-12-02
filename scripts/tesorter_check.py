@@ -5,11 +5,15 @@ TEsorter classifies a sequence by the transposon protein domains it encodes, sea
 (REXdb), and calls a sequence carrying domains of more than one order a mixture. Its database and method are not those
 behind our labels (RepeatClassifier) or our repair (RepeatPeps in segment_map.py), so it is a largely independent opinion,
 but only on families that still encode proteins: SINEs, MITEs, solo LTRs and fragments carry no domains.
-TEsorter 2.0.0 runs in its own conda environment (repeat_family_merging_tetrimmer; docs/tool_environments.md).
+The command TEsorter in its conda environment (repeat_family_merging_tetrimmer; docs/tool_environments.md) is TEsorter2
+2.0.0, as its help says. By default TEsorter2 searches every bundled database, Dfam among them (the source behind
+RepeatClassifier's labels, which would make the check circular), and runs a pass 2 that classifies sequences without
+domains by their similarity to classified ones. So it is run as TEsorter: --legacy (TEsorter's own pipeline: one
+database, HMMER, TEsorter's filters and files) and -dp2 (no pass 2: domain calls only).
 
-  --inspect   print TEsorter's help, to confirm the options used here (-db, -p, -pre)
-  --go        TEsorter on each version's families (given short names, mapped back), with -db --db -p --threads
-              -pre families; the options are first checked against TEsorter's own help text
+  --inspect   print TEsorter's help, to confirm the options used here (--legacy, -dp2, -db, -p, -pre)
+  --go        TEsorter on each version's families (given short names, mapped back), with --legacy -dp2 -db --db
+              -p --threads -pre families; the options are first checked against TEsorter's own help text
 
 For each version it reports: families classified; agreement of TEsorter's order with our class group (TIR, Maverick and
 Crypton as DNA; Penelope as LINE; DIRS and pararetroviruses as LTR; Helitron as Other, as la.group() counts RC);
@@ -57,7 +61,12 @@ def tesorter(env: str, *args: str) -> List[str]:
 
 
 def missing_options(help_text: str, db: str) -> List[str]:
-    return [tok for tok in ("-db", db, "-p", "-pre") if tok not in help_text.split() and tok not in help_text]
+    return [tok for tok in ("--legacy", "-dp2", "-db", db, "-p", "-pre") if tok not in help_text]
+
+
+def run_args(db: str, threads: int) -> List[str]:
+    """TEsorter's own pipeline on REXdb, domain calls only (no pass 2)."""
+    return ["families.fa", "--legacy", "-dp2", "-db", db, "-p", str(threads), "-pre", "families"]
 
 
 def read_cls(path: Path) -> Dict[str, dict]:
@@ -131,8 +140,7 @@ def main(argv=None) -> None:
     print(f"TEsorter ({args.db}, in {args.env}) on {', '.join(args.versions)}")
     for v in args.versions:
         work = args.scratch / v / "tesorter"
-        c.run(tesorter(args.env, "families.fa", "-db", args.db, "-p", str(args.threads), "-pre", "families"), False,
-              work / "tesorter.log")
+        c.run(tesorter(args.env, *run_args(args.db, args.threads)), False, work / "tesorter.log")
     if not args.go:
         print("dry run: nothing was run or written. Run --inspect first, then add --go.")
         return
@@ -163,8 +171,7 @@ def main(argv=None) -> None:
                 for f in fams:
                     out.write(f">{short[f.name]}\n{''.join(seqs[f.name])}\n")
             os.chdir(work)
-            c.run(tesorter(args.env, "families.fa", "-db", args.db, "-p", str(args.threads), "-pre", "families"), True,
-                  work / "tesorter.log")
+            c.run(tesorter(args.env, *run_args(args.db, args.threads)), True, work / "tesorter.log")
             os.chdir(home)
             if not cls_file.exists():
                 c.stop(f"{cls_file} was not written; files in {work}: {', '.join(sorted(p.name for p in work.iterdir()))}")

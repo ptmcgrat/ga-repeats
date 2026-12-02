@@ -78,8 +78,13 @@ def wicker_label(label: str) -> str:
     return rm
 
 
+SYNONYMS = {"PLE": "LINE"}      # Penelope-like elements are counted with the LINEs, as RepeatMasker's summary does
+
+
 def group(label: str) -> str:
-    cls = c.top_class(label)
+    """A label's class group (GROUPS): PLE with LINE; an uncertain class ('SINE?') with its class; the rest Other."""
+    cls = c.top_class(label).rstrip("?")
+    cls = SYNONYMS.get(cls, cls)
     return cls if cls in GROUPS else "Other"
 
 

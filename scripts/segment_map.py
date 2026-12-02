@@ -10,7 +10,9 @@ the stretches of its consensus that belong to another element, from three kinds 
            family (--min-guest-coverage, default 0.8: a whole guest) or at least --min-fragment bp of it (default 300:
            a fragment), on at most --max-host-share of the host (default 0.8: otherwise they are versions of one family)
   repbase  the consensus annotated by RepeatMasker with the Repbase entries of the lineage (repbase_lineage.py):
-           matches of at least --min-repbase-bp (default 300) at --min-repbase-identity % or more (default 80)
+           matches at --min-repbase-identity % or more (default 80) that are at least --min-repbase-bp long (default
+           300), or that cover at least --min-entry-coverage of the entry (default 0.8) and are at least
+           --repbase-floor long (default 100), so that short elements (SINEs, MITEs) are seen
   protein  blastx against RepeatModeler's transposon proteins (RepeatPeps of its Dfam 4.0 cache), evalue
            --protein-evalue or lower (default 1e-10); --no-protein skips it
 A stretch is foreign when its evidence names a class group other than the family's own. Its class comes from Repbase
@@ -25,9 +27,15 @@ Usage (from the repository root):
   python scripts/segment_map.py --version RI_v20 --lineage <repbase_lineage.fa> --go
   ... --reuse --name RI_v20_r2 --go     # the map again from the searches already in the work folder, under a new name
 
-Stretches merge only with stretches of the same class; a fragment is confirmed when at least half of it lies on curated
-(Repbase or protein) evidence of its class; unconfirmed fragments and stretches seen only through Unknown families stay
-separate, unclassified; a stretch lying mostly on curated evidence of the family's own class is a conflict.
+A guest's stretches in a host are the blocks its alignments make there (blocks closer than 10 bp joined), never one
+span from its first copy to its last. Stretches merge only with stretches of the same class; a fragment is confirmed
+when at least half of it lies on curated (Repbase or protein) evidence of its class; unconfirmed fragments and
+stretches seen only through Unknown families stay separate, unclassified; a stretch lying mostly on curated evidence of
+the family's own class is a conflict. Classes are compared as label_agreement.group() groups them (PLE with LINE).
+In a family from the LTR pipeline, found by its LTR structure, LTR evidence is the family's own; so it is in a family
+with LTR stretches at both ends, the signature of an LTR element. A foreign class whose
+classified stretches cover more than --majority of a family (default 0.5) is taken to be the family's own, mislabelled:
+its stretches are marked 'label suspect', listed but not cut, and the family is flagged for relabelling by hand.
 
 Writes, never overwriting, in <scratch>/comparisons/segment_map/: <name>_segments.tsv (name: --name, default the version) (family, stretch, class or
 none, kind, position, evidence) and <name>_families.tsv (one row per family with a foreign stretch or relabelling
@@ -45,7 +53,13 @@ import gene_filter as gf  # noqa: E402
 import label_agreement as la  # noqa: E402
 
 WATCH = ["CV_CV1m_ltr-1_family-534", "MZ_NMK2024a_ltr-1_family-413", "MZ_NMK2024a_rnd-5_family-7084",
-         "RC_005m_ltr-1_family-549", "MC_MC3m_rnd-1_family-581"]
+         "RC_005m_ltr-1_family-549", "MC_MC3m_rnd-1_family-581",
+         # fhl2b: the AFC-SINE at an end of two LTR families (findings B31)
+         "MC_MC3m_ltr-1_family-76", "DT_SAMEA123396444_ltr-1_family-352",
+         # the random audit's problems: ERV1 elements labelled LINE (P1), PLE (P2), a repeated guest (P3)
+         "AC_SAMEA123396441_ltr-1_family-359", "YH_YH1m_ltr-1_family-619", "RC_005m_rnd-5_family-7727",
+         "MZ_NMK2024a_ltr-1_family-120", "AC_SAMEA123396441_rnd-1_family-295", "MC_MC3m_rnd-1_family-332",
+         "MC_MC3m_rnd-1_family-72", "AC_SAMEA123396441_rnd-5_family-12661"]
 SELF_FIELDS = "qseqid sseqid pident length mismatch gaps qstart qend sstart send qlen slen bitscore nident"
 Stretch = Tuple[int, int, str, str, str]          # start, end, class group or "", source, detail
 
@@ -60,6 +74,11 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--max-host-share", type=float, default=0.80)
     parser.add_argument("--min-repbase-bp", type=int, default=300)
     parser.add_argument("--min-repbase-identity", type=float, default=80.0)
+    parser.add_argument("--min-entry-coverage", type=float, default=0.80,
+                        help="a shorter Repbase match counts if it covers this share of the entry (default 0.80)")
+    parser.add_argument("--repbase-floor", type=int, default=100, help="... and is at least this long (default 100 bp)")
+    parser.add_argument("--majority", type=float, default=0.5,
+                        help="a foreign class covering more than this share of a family flags its label (default 0.5)")
     parser.add_argument("--protein-evalue", type=float, default=1e-10)
     parser.add_argument("--no-protein", action="store_true")
     parser.add_argument("--proteins", type=Path, default=gf.DEFAULT_TE_PROTEINS)
@@ -76,8 +95,20 @@ def span(intervals) -> int:
     return c.merged_length(c.merge_by_sequence(("x", min(a, b) - 1, max(a, b)) for a, b in intervals))
 
 
+def blocks(intervals, join: int = 10) -> List[Tuple[int, int]]:
+    """1-based inclusive intervals -> merged blocks; blocks closer than join bp are one block."""
+    out: List[List[int]] = []
+    for a, b in sorted((min(a, b), max(a, b)) for a, b in intervals):
+        if out and a <= out[-1][1] + join + 1:
+            out[-1][1] = max(out[-1][1], b)
+        else:
+            out.append([a, b])
+    return [(a, b) for a, b in out]
+
+
 def self_stretches(lines, min_identity: float, min_cov: float, min_fragment: int, max_share: float) -> Dict[str, list]:
-    """Self-search rows (SELF_FIELDS) -> host -> [(start, end, guest, kind)], kind 'whole' or 'fragment'."""
+    """Self-search rows (SELF_FIELDS) -> host -> [(start, end, guest, kind)], kind 'whole' or 'fragment'. A guest's
+    stretches in a host are the blocks its alignments make there, not one span from its first copy to its last."""
     hsps: Dict[Tuple[str, str], list] = defaultdict(list)
     lens: Dict[str, int] = {}
     for line in lines:
@@ -98,25 +129,36 @@ def self_stretches(lines, min_identity: float, min_cov: float, min_fragment: int
         if in_host > max_share * hl:
             continue
         gcov = span((h[2], h[3]) for h in hs) / gl
-        if gcov >= min_cov and gl < hl:
-            kind = "whole"
-        elif in_host >= min_fragment:
-            kind = "fragment"
-        else:
-            continue
-        out[host].append((min(h[0] for h in hs), max(h[1] for h in hs), guest, kind))
+        kind = "whole" if gcov >= min_cov and gl < hl else "fragment"
+        for a, b in blocks((h[0], h[1]) for h in hs):
+            if kind == "whole" or b - a + 1 >= min_fragment:
+                out[host].append((a, b, guest, kind))
     return out
 
 
-def repbase_stretches(lines, min_bp: int, min_identity: float) -> Dict[str, list]:
-    """RepeatMasker .out of the consensus sequences against Repbase -> query -> [(start, end, entry, label, identity)]."""
+def entry_coverage(f: List[str]) -> float:
+    """A RepeatMasker .out row -> the share of the library entry it covers (C rows list (left), end, begin)."""
+    if f[8] == "+":
+        begin, end, left = int(f[11]), int(f[12]), int(f[13].strip("()"))
+    else:
+        left, end, begin = int(f[11].strip("()")), int(f[12]), int(f[13])
+    total = end + left
+    return (end - begin + 1) / total if total > 0 else 0.0
+
+
+def repbase_stretches(lines, min_bp: int, min_identity: float, min_entry_cov: float = 0.8,
+                      floor: int = 100) -> Dict[str, list]:
+    """RepeatMasker .out of the consensus sequences against Repbase -> query -> [(start, end, entry, label, identity)].
+    A match counts at min_identity or more when it is at least min_bp long, or when it covers at least min_entry_cov of
+    the Repbase entry and is at least floor bp long (so short elements, SINEs and MITEs, are seen)."""
     out: Dict[str, list] = defaultdict(list)
     for line in lines:
         f = line.split()
         if len(f) < 15 or not f[0].isdigit():
             continue
         start, end, ident = int(f[5]), int(f[6]), 100.0 - float(f[1])
-        if end - start + 1 >= min_bp and ident >= min_identity:
+        length = end - start + 1
+        if ident >= min_identity and (length >= min_bp or (length >= floor and entry_coverage(f) >= min_entry_cov)):
             out[f[4]].append((start, end, f[9], f[10], ident))
     return out
 
@@ -135,9 +177,15 @@ def protein_stretches(lines, max_evalue: float) -> Dict[str, list]:
 
 
 def classify(own_label: str, length: int, selfs, repbase, proteins, labels: Dict[str, str],
-             margin: int = 200, fraction: float = 0.05) -> Tuple[List[dict], Optional[Tuple[str, float]]]:
-    """One family's evidence -> foreign stretches, and (for an Unknown family) relabelling evidence (class, share)."""
+             margin: int = 200, fraction: float = 0.05, ltr_structure: bool = False,
+             majority: float = 0.5) -> Tuple[List[dict], Optional[Tuple[str, float]]]:
+    """One family's evidence -> foreign stretches, and (for an Unknown family) relabelling evidence (class, share).
+    ltr_structure: the family was found by its LTR structure (the LTR pipeline), so LTR evidence is its own; a family
+    with classified LTR stretches at both ends has that structure too, and is classified again as such.
+    A class whose classified stretches cover more than majority of the family is the family's own, mislabelled: those
+    stretches are marked 'label suspect' and are not cut."""
     own = la.group(own_label)
+    natives = {own} | ({"LTR"} if ltr_structure else set())
     evidence: List[Stretch] = []
     for s, e, entry, label, ident in repbase:
         evidence.append((s, e, la.group(label), "repbase", f"{entry} {ident:.0f}%"))
@@ -157,8 +205,8 @@ def classify(own_label: str, length: int, selfs, repbase, proteins, labels: Dict
         share = span((s, e) for s, e, g, _a, _b in classed if g == best) / length
         return [], (best, round(share, 3))
     curated = [ev for ev in evidence if ev[3] in ("repbase", "protein") and ev[2]]
-    strong = [ev for ev in curated if ev[2] != own]
-    native = [(ev[0], ev[1]) for ev in curated if ev[2] == own]
+    strong = [ev for ev in curated if ev[2] not in natives]
+    native = [(ev[0], ev[1]) for ev in curated if ev[2] in natives]
 
     def covered(iv, ivs) -> int:                 # bases of iv covered by the union of ivs
         return span((max(iv[0], a), min(iv[1], b)) for a, b in ivs if a <= iv[1] and b >= iv[0])
@@ -169,7 +217,7 @@ def classify(own_label: str, length: int, selfs, repbase, proteins, labels: Dict
     for s, e, g, src, d in strong:
         classified.append((s, e, g, f"{src}:{d}"))
     for s, e, g, src, d in evidence:
-        if not src.startswith("self") or g == own:
+        if not src.startswith("self") or g in natives:
             continue
         if covered((s, e), native) >= 0.5 * size((s, e)):
             continue                                    # curated evidence calls this stretch the family's own
@@ -198,6 +246,18 @@ def classify(own_label: str, length: int, selfs, repbase, proteins, labels: Dict
         if r["kind"] == "classified" and covered((r["start"], r["end"]), native) >= 0.5 * size((r["start"], r["end"])):
             r["kind"], r["class"] = "conflict", ""
             r["evidence"].append(f"native:{own}")
+    by_class: Dict[str, list] = defaultdict(list)       # a class covering most of the family is the family's own
+    for r in resolved:
+        if r["kind"] == "classified":
+            by_class[r["class"]].append((r["start"], r["end"]))
+    edge0 = max(margin, fraction * length)               # LTR stretches at both ends: the family has LTR structure
+    ltr_ivs = by_class.get("LTR", [])
+    if not ltr_structure and any(a <= edge0 for a, _ in ltr_ivs) and any(b >= length - edge0 for _, b in ltr_ivs):
+        return classify(own_label, length, selfs, repbase, proteins, labels, margin, fraction, True, majority)
+    suspect = {g for g, ivs in by_class.items() if span(ivs) > majority * length}
+    for r in resolved:
+        if r["kind"] == "classified" and r["class"] in suspect:
+            r["kind"] = "label suspect"
     loose: List[dict] = []                              # unclassified stretches merge among themselves only
     for s, e, ev in sorted(unclassified):
         if loose and s <= loose[-1]["end"]:
@@ -295,7 +355,8 @@ def main(argv=None) -> None:
     with open(work / "self.tsv") as handle:
         selfs = self_stretches(handle, args.min_identity, args.min_guest_coverage, args.min_fragment, args.max_host_share)
     out_file = work / "families.fa.out"
-    repbase = repbase_stretches(open(out_file), args.min_repbase_bp, args.min_repbase_identity) if out_file.exists() else {}
+    repbase = repbase_stretches(open(out_file), args.min_repbase_bp, args.min_repbase_identity, args.min_entry_coverage,
+                                args.repbase_floor) if out_file.exists() else {}
     proteins = {} if args.no_protein else protein_stretches(open(work / "blastx.tsv"), args.protein_evalue)
     seg_rows, fam_rows = [], []
     by_kind: Counter = Counter()
@@ -304,35 +365,44 @@ def main(argv=None) -> None:
     for f in fams:
         q = short[f.name]
         stretches, relabel = classify(f.label, f.length, selfs.get(q, []), repbase.get(q, []), proteins.get(q, []), labels,
-                                      args.end_margin, args.end_fraction)
+                                      args.end_margin, args.end_fraction, c.origin(f.name) == "LTR pipeline",
+                                      args.majority)
         for st in stretches:
             seg_rows.append([f.family, f.label, c.origin(f.name), f.length, st["start"], st["end"], st["class"], st["kind"],
                              st["position"], st["evidence"]])
             by_kind[(st["kind"], st["position"])] += 1
         classified = [st for st in stretches if st["kind"] == "classified"]
+        suspect = [st for st in stretches if st["kind"] == "label suspect"]
         if stretches or relabel:
             fam_rows.append([f.family, f.label, c.origin(f.name), f.length, len(classified),
                              sum(st["end"] - st["start"] + 1 for st in classified),
                              ",".join(sorted({st["class"] for st in classified})),
-                             sum(1 for st in stretches if st["kind"] != "classified"),
-                             relabel[0] if relabel else "", relabel[1] if relabel else ""])
+                             sum(1 for st in stretches if st["kind"] not in ("classified", "label suspect")),
+                             relabel[0] if relabel else "", relabel[1] if relabel else "",
+                             ",".join(sorted({st["class"] for st in suspect})),
+                             span((st["start"], st["end"]) for st in suspect) if suspect else 0])
         if classified:
             hosts[(la.group(f.label), c.origin(f.name))] += 1
         if f.family in args.watch:
             watched[f.family] = (f, stretches, relabel)
-    for row in seg_rows:                       # guest names back from the short names
-        row[9] = ";".join(part if ":" not in part else part.split(":", 1)[0] + ":" +
-                          (back.get(part.split(":", 1)[1], part.split(":", 1)[1]).split("#")[0])
-                          for part in row[9].split(";"))
+    def readable(evidence: str) -> str:        # guest names back from the short names
+        return ";".join(part if ":" not in part else part.split(":", 1)[0] + ":" +
+                        (back.get(part.split(":", 1)[1], part.split(":", 1)[1]).split("#")[0])
+                        for part in evidence.split(";"))
+    for row in seg_rows:
+        row[9] = readable(row[9])
     out_dir.mkdir(parents=True, exist_ok=True)
     c.write_tsv(targets[0], ["family", "label", "origin", "length", "start", "end", "class", "kind", "position", "evidence"],
                 seg_rows)
     c.write_tsv(targets[1], ["family", "label", "origin", "length", "classified_stretches", "classified_bp",
-                             "classes", "other_stretches", "relabel_class", "relabel_share"], fam_rows)
+                             "classes", "other_stretches", "relabel_class", "relabel_share", "label_suspect",
+                             "suspect_bp"], fam_rows)
     n_comp = sum(1 for r in fam_rows if r[4])
     n_rel = sum(1 for r in fam_rows if r[8])
+    n_sus = sum(1 for r in fam_rows if r[10])
     print(f"\n{len(fams):,} families: {n_comp:,} with a classified foreign stretch ({sum(r[5] for r in fam_rows) / 1e3:,.0f} kb "
-          f"of consensus); {n_rel:,} Unknown families with relabelling evidence")
+          f"of consensus); {n_sus:,} with a label suspect (a foreign class over more than {100 * args.majority:.0f}% of the "
+          f"family: flagged, not cut); {n_rel:,} Unknown families with relabelling evidence")
     for (k, pos), n in sorted(by_kind.items()):
         print(f"  {k:12s} {pos:9s} {n:>6,} stretches")
     print("hosts with a classified foreign stretch, by class and origin: "
@@ -343,7 +413,8 @@ def main(argv=None) -> None:
             print(f"  {w}: not in this library")
             continue
         f, stretches, relabel = watched[w]
-        desc = "; ".join(f"{st['start']:,}-{st['end']:,} {st['class'] or st['kind']} ({st['position']})" for st in stretches)
+        desc = "; ".join(f"{st['start']:,}-{st['end']:,} {st['class'] or '-'} {st['kind']} ({st['position']}; "
+                         f"{readable(st['evidence'])[:90]})" for st in stretches)
         print(f"  {w} ({f.label}, {f.length:,} bp): " + (desc or (f"relabel to {relabel[0]} ({100 * relabel[1]:.0f}% covered)"
                                                                    if relabel else "nothing found")))
     print("tables: " + "\n        ".join(str(t) for t in targets))

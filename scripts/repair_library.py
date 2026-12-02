@@ -3,7 +3,8 @@
 
 Composite families carry another element at an end or inside, and RepeatMasker gives copies of that element the host's
 class (findings B22-B24). The segment map (segment_map.py) marks, in every family, the stretches of consensus that
-belong to another element. For every family with classified foreign stretches (kind 'classified' only):
+belong to another element. For every family with classified foreign stretches (kind 'classified' only;
+stretches marked 'label suspect', 'unclassified' or 'conflict' are never cut):
   - each such stretch is cut out: one at an end is trimmed off; one inside is excised and the two sides are joined, as
     EDTA does when it cleans one class out of another's library (it masks the foreign sequence and removes it with
     cleanup_tandem.pl -cleanN 1);

@@ -1,6 +1,6 @@
 # Repeats (project 1): established findings
 
-**Version 9, 2026-12-02** (B28: our repair against EDTA's nested-insertion cleanup; B29: LTR-pipeline families with other labels). Version 8, 2026-12-01: B27, what composites mislabel, measured by relabelling; C1 narrowed. Version 7, 2026-12-01: B25, the shuffled-chromosome control; B26, a first count of composite families. Version 6, 2026-11-30: B19–B24, the seven builds, their merge and benchmark, the published insertions explained; C1 narrowed, C5 resolved. Version 5, 2026-11-25: B15–B18 on Quah et al.'s assembly fAstCal1.2; C4 narrowed. Version 4, 2026-11-23: C4, Quah et al.'s figures are for another assembly. Version 3, 2026-11-19: B5 checked independently; B12–B14 added; C2 resolved as B12; C5 added. A record of what our data show, kept for framing a paper. It is updated whenever a result
+**Version 10, 2026-12-02** (B30: the disagreement with Ensembl explained; B31: the held-out AFC-SINE insertion fails; C6 with the audit's problems). Version 9, 2026-12-02: B28, our repair against EDTA's nested-insertion cleanup; B29, LTR-pipeline families with other labels. Version 8, 2026-12-01: B27, what composites mislabel, measured by relabelling; C1 narrowed. Version 7, 2026-12-01: B25, the shuffled-chromosome control; B26, a first count of composite families. Version 6, 2026-11-30: B19–B24, the seven builds, their merge and benchmark, the published insertions explained; C1 narrowed, C5 resolved. Version 5, 2026-11-25: B15–B18 on Quah et al.'s assembly fAstCal1.2; C4 narrowed. Version 4, 2026-11-23: C4, Quah et al.'s figures are for another assembly. Version 3, 2026-11-19: B5 checked independently; B12–B14 added; C2 resolved as B12; C5 added. A record of what our data show, kept for framing a paper. It is updated whenever a result
 becomes solid, and it is not the specification: decisions and open questions stay in `repeats_spec.md`.
 
 **What counts as established:** measured on our data, with a stated method, from recorded inputs that the repository's
@@ -419,13 +419,46 @@ fAstCal1.2, LTR-pipeline families mask 3.76% labelled LTR, 0.39% labelled LINE, 
 RepeatScout/RECON families labelled LTR mask 1.87% and Repbase entries 0.13%. If the LTR-pipeline families with other
 labels are LTR elements, the LTR share would be about 6.5% rather than 5.76%.
 
+**B30. The disagreement with Ensembl is mostly boundaries and Ensembl's low-complexity masking, not transposons we miss.**
+`RI_v23` against Ensembl's soft-masking of fAstCal1.2, each stretch masked by one pipeline only classed as touching the
+other's masking (edge), within 10 bp of it (near), or apart (whole):
+
+| | Ensembl only: 31.0 Mb | ours only: 33.1 Mb |
+|---|---|---|
+| edge | 15.0 Mb (48%) | 24.1 Mb (73%) |
+| near | 0.9 Mb (3%) | 1.1 Mb (3%) |
+| whole | 15.2 Mb (49%), 13.7 Mb of it in stretches under 200 bp | 7.9 Mb (24%) |
+
+- **Ensembl's whole stretches are low-complexity, AT-rich sequence:** their median GC is 0.00 and their median DUST score
+  2.50, beside 3.11 for our simple-repeat matches and 0.00 for random unmasked stretches of the same lengths. At most
+  the 1.4 Mb in stretches over 200 bp could be repeats we miss.
+- **Our whole stretches** are mostly families labelled Unknown (3.42 Mb), then Other (1.55 Mb, low-complexity among them),
+  DNA (1.52 Mb), LINE (0.70 Mb), LTR (0.64 Mb); the shuffled-chromosome control (B25) rules out chance matches.
+
+**B31. The held-out insertion fails in every library: the AFC-SINE upstream of *fhl2b* is called LTR.** Santos et al.
+2014's 18 sequences (9 carriers, 9 not; never used to build or repair a library) were annotated with `RI_v20`, `RI_v22`,
+`RI_v21` and `RI_v23`:
+- **In all 9 carriers and all four libraries,** the insertion (270-321 bp, found against the non-carriers; 321 bp in
+  *H. burtoni*) is fully masked, by `MC_MC3m_ltr-1_family-76` (LTR/Gypsy, 4,253 bp; the insertion matches its positions
+  3,857-4,176, 77 bp from its end) in 5 and `DT_SAMEA123396444_ltr-1_family-352` (LTR/Pao, 5,306 bp; at its start) in 4.
+  None calls it SINE; the 9 non-carriers have no SINE.
+- **The segment map had found both stretches** (76: 3,860-4,189; 352: 89-403) but left them unclassified, and the repair
+  did not cut them. Repbase's SINE2AFC is in the lineage subset, but the map counted Repbase matches only from 300 bp;
+  in `RI_v21` and `RI_v23` it does not win at the insertion either.
+- **The sequence on either side of the insertion** matches consecutive stretches of one family's consensus
+  (`YH_YH1m_rnd-2_family-25`, labelled LINE/RTE-BovB: 2,550-2,853 before, 2,849-3,208 after), overlapping by 5 bp, the
+  target-site duplication Santos et al. report: the AFC-SINE inserted into an older element.
+
 ## C. Not yet established
 
-- **C6. Whether the repaired labels are right beyond the families the rules were developed on.** Being tested with a
-  held-out insertion (the AFC-SINE upstream of *fhl2b*, Santos et al. 2014, never used to build or repair a library),
-  TEsorter's classification by protein domains (its own database), and a random audit of repaired families.
-Each of these has a test planned or open, and none should be cited as a finding.
-
+- **C6. Whether the repaired labels are right beyond the families the rules were developed on.** The held-out insertion
+  fails (B31). A first reading of the random audit of 30 repaired families (by the assistant; the student's review is
+  pending) finds about 20 cut as expected and three kinds of wrong cut: LTR-pipeline families labelled LINE/Rex-Babar
+  whose "foreign" stretches are Repbase's ERV1 (the family is the element, mislabelled: its own sequence was cut); PLE
+  families cut for Penelope proteins (PLE and LINE/Penelope were in different groups); and a guest occurring twice
+  making one cut from its first copy to its last. Rules fixed on 2026-12-02 (specification, section 6); the held-out
+  insertion and this audit sample have informed them, so the fixed rules are to be judged on new checks (TEsorter, a
+  fresh random audit).
 - **C1. What the composite stretches without a class mislabel.** Composite stretches with a class mislabel about 21 Mb
   (B27). Stretches seen only through Unknown families or unconfirmed fragments (1,707) and conflicting ones (137) are
   not measured.
