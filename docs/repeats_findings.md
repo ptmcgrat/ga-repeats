@@ -1,6 +1,6 @@
 # Repeats (project 1): established findings
 
-**Version 10, 2026-12-02** (B30: the disagreement with Ensembl explained; B31: the held-out AFC-SINE insertion fails; C6 with the audit's problems). Version 9, 2026-12-02: B28, our repair against EDTA's nested-insertion cleanup; B29, LTR-pipeline families with other labels. Version 8, 2026-12-01: B27, what composites mislabel, measured by relabelling; C1 narrowed. Version 7, 2026-12-01: B25, the shuffled-chromosome control; B26, a first count of composite families. Version 6, 2026-11-30: B19–B24, the seven builds, their merge and benchmark, the published insertions explained; C1 narrowed, C5 resolved. Version 5, 2026-11-25: B15–B18 on Quah et al.'s assembly fAstCal1.2; C4 narrowed. Version 4, 2026-11-23: C4, Quah et al.'s figures are for another assembly. Version 3, 2026-11-19: B5 checked independently; B12–B14 added; C2 resolved as B12; C5 added. A record of what our data show, kept for framing a paper. It is updated whenever a result
+**Version 11, 2026-12-03** (B31 completed; B32: the fixed repair, judged by TEsorter; B33: the LTR-pipeline families with other labels; C6 updated). Version 10, 2026-12-02: B30, the disagreement with Ensembl explained; B31, the held-out AFC-SINE insertion fails; C6, the audit's problems. Version 9, 2026-12-02: B28, our repair against EDTA's nested-insertion cleanup; B29, LTR-pipeline families with other labels. Version 8, 2026-12-01: B27, what composites mislabel, measured by relabelling; C1 narrowed. Version 7, 2026-12-01: B25, the shuffled-chromosome control; B26, a first count of composite families. Version 6, 2026-11-30: B19–B24, the seven builds, their merge and benchmark, the published insertions explained; C1 narrowed, C5 resolved. Version 5, 2026-11-25: B15–B18 on Quah et al.'s assembly fAstCal1.2; C4 narrowed. Version 4, 2026-11-23: C4, Quah et al.'s figures are for another assembly. Version 3, 2026-11-19: B5 checked independently; B12–B14 added; C2 resolved as B12; C5 added. A record of what our data show, kept for framing a paper. It is updated whenever a result
 becomes solid, and it is not the specification: decisions and open questions stay in `repeats_spec.md`.
 
 **What counts as established:** measured on our data, with a stated method, from recorded inputs that the repository's
@@ -448,17 +448,51 @@ other's masking (edge), within 10 bp of it (near), or apart (whole):
 - **The sequence on either side of the insertion** matches consecutive stretches of one family's consensus
   (`YH_YH1m_rnd-2_family-25`, labelled LINE/RTE-BovB: 2,550-2,853 before, 2,849-3,208 after), overlapping by 5 bp, the
   target-site duplication Santos et al. report: the AFC-SINE inserted into an older element.
+- **Repbase does not name this insertion a SINE.** Annotated with the 245 Repbase entries of the lineage alone, the
+  insertion's first ~190 bp match `DNA33d_AFC` (DNA/CMC-EnSpm; `DNA33b_AFC` in *G. pfefferi*) at 89-90%, its last ~60
+  bp the 3' end of `L2-3_AFC` (LINE/L2), and `SINE2AFC` (275 bp) nowhere; the flanking element is `RTE-1_AFC`
+  (LINE/RTE-BovB), the class of our family 25, and its two stretches again overlap by 5 bp. Only Santos et al. and our
+  family `MC_MC3m_rnd-5_family-2740` (SINE/5S-Deu-L2, matching the insertion in part) call it a SINE, so no curated
+  evidence names it, and the repair's rules cannot classify it: a known limitation.
+
+**B32. The fixed repair keeps the masking and improves the labels, by an independent classifier.** The segment map's
+fixed rules (`RI_v20_r3`) cut classified foreign stretches from 612 families (none dropped; 51 protein-only stretches
+kept as Unknown families; 184 families flagged 'label suspect' rather than cut): `RI_v26`, and with the Repbase subset
+`RI_v27`. On fAstCal1.2 `RI_v27` masks 42.50% (`RI_v21` 42.53%), agrees with Ensembl at 91.67% and 91.15%, and masks
+0.051% of a shuffled chromosome. TEsorter (TEsorter's own pipeline on REXdb, domain calls only) classifies 17.5% of the
+families, those that still encode proteins:
+
+| | `RI_v20` (unrepaired) | `RI_v26` (repaired) |
+|---|---|---|
+| TEsorter's order agrees with our class | 1,675 of 1,698 (98.6%) | 1,688 of 1,703 (99.1%) |
+| disagreements | 23 | 15 |
+| mixtures (domains of more than one order) | 51 | 40 |
+| the 612 repaired families: mixtures / agreeing / disagreeing | 20 / 256 / 13 | 9 / 269 / 5 |
+
+Of `RI_v27`'s masked bases on fAstCal1.2, 27.5% lie in families TEsorter agrees with and 13.6% in Repbase entries
+(41.1% with an independently supported label), 3.5% are simple repeats and low complexity, 0.9% lie in families
+TEsorter disagrees with, classes as a mixture or could classify where we say Unknown, and **54.5% (204.0 Mb) lie in
+families without protein domains**, which TEsorter cannot judge: 8,197 families, labelled DNA (94.5 Mb), Unknown
+(52.5 Mb), LTR (24.6 Mb), LINE (24.5 Mb), SINE (5.2 Mb), other (2.9 Mb); the 100 largest mask 23% of it and the
+1,000 largest 60%.
+
+**B33. Most LTR-pipeline families labelled LINE or DNA carry LINE or DNA proteins, not LTR ones.** Of the 29 such
+families TEsorter classifies in `RI_v20`, 24 carry domains of their labelled class (LINE 17, DNA 7), 2 carry LTR
+domains and 2 are mixtures; so the 0.71% of the assembly these families mask (B29) is mostly not LTR elements under
+another label. Four carry Gypsy proteins with a LINE or DNA label: `AC_SAMEA123396441_ltr-1_family-361` (LINE/L2;
+Gypsy gag and integrase, a LINE RT), `YH_YH1m_ltr-1_family-699` (LINE/Rex-Babar; Gypsy gag, protease and integrase,
+a LINE RT), `MC_MC3m_ltr-1_family-293` (LINE/L1; a mixture) and `RC_005m_ltr-1_family-727` (DNA/Maverick; a mixture).
+The families behind the audit's ERV1 reading (359, 619, 120, 7727) carry no domain TEsorter finds.
 
 ## C. Not yet established
 
-- **C6. Whether the repaired labels are right beyond the families the rules were developed on.** The held-out insertion
-  fails (B31). A first reading of the random audit of 30 repaired families (by the assistant; the student's review is
-  pending) finds about 20 cut as expected and three kinds of wrong cut: LTR-pipeline families labelled LINE/Rex-Babar
-  whose "foreign" stretches are Repbase's ERV1 (the family is the element, mislabelled: its own sequence was cut); PLE
-  families cut for Penelope proteins (PLE and LINE/Penelope were in different groups); and a guest occurring twice
-  making one cut from its first copy to its last. Rules fixed on 2026-12-02 (specification, section 6); the held-out
-  insertion and this audit sample have informed them, so the fixed rules are to be judged on new checks (TEsorter, a
-  fresh random audit).
+- **C6. Whether the repaired labels are right beyond the families the rules were developed on.** For the families
+  that encode proteins, TEsorter supports them (B32). For the rest (54.5% of the masked bases) the evidence is to come
+  from the full Repbase (`label_evidence.py`). A reading of a fresh random audit of `RI_v26` (by the assistant; the
+  student's review is pending) finds about 24 of 30 families cut as expected, 2-3 likely wrong and 2-3 unsure; the
+  likely wrong ones are of two kinds the rules do not handle, left as known limitations by the student's decision
+  (2026-12-02): a guest from the LTR pipeline carrying a non-LTR label (P4), and the small-RNA head of a SINE cut as
+  foreign (P5). The AFC-SINE upstream of *fhl2b* is a third (B31).
 - **C1. What the composite stretches without a class mislabel.** Composite stretches with a class mislabel about 21 Mb
   (B27). Stretches seen only through Unknown families or unconfirmed fragments (1,707) and conflicting ones (137) are
   not measured.

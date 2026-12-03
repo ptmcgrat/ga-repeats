@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+"""The evidence behind each family's label: protein domains, curated homology, manual curation (question 2; read-only).
+
+For every family of --version, three kinds of evidence for its class (compared as label_agreement.group() groups them):
+  protein   TEsorter's classification by protein domains (tesorter_check.py): agrees, disagrees, a mixture (domains of
+            two orders), or none (no domain found: SINEs, MITEs, solo LTRs, fragments)
+  curated   its best match in the full Repbase (repbase_match.py), counted by the 80-80-80 rule (Wicker et al. 2007):
+            at least --min-identity % identity (100 minus RepeatMasker's divergence; default 80) over at least
+            --min-coverage of the family (default 0.80): agrees or disagrees; a weaker match is 'partial', not counted
+  manual    an accepted row of a curation table applied to the version (apply_curation.py)
+and a verdict:
+  manual           curated by hand
+  supported        protein or curated evidence agrees, and none disagrees
+  conflicting      one kind agrees and another disagrees
+  contradicted     evidence disagrees and none agrees
+  no evidence      neither protein nor curated evidence says anything
+  Unknown          the family is labelled Unknown (the evidence's class, if any, is shown)
+Repbase entries in a version (Repbase_...) are curated by definition. With --bed (a masking by a version holding these
+families, e.g. RI_v27's of fAstCal1.2), every count is also given in masked bases, one label per base; the families
+without protein domains are summarised on their own.
+
+Usage (from the repository root):
+  python scripts/label_evidence.py --version RI_v26 --bed-version RI_v27 --assembly AC_fAstCal1_2          # dry run
+  ... --go
+Inputs: <scratch>/comparisons/tesorter/<version>_families.tsv and <scratch>/comparisons/repbase/<version>_best_match.tsv.
+Writes, never overwriting, <scratch>/comparisons/label_evidence/<version>_label_evidence.tsv (one row per family).
+"""
+import argparse
+import csv
+import sys
+from collections import Counter
+from pathlib import Path
+from typing import Dict, Optional, Tuple
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _common as c  # noqa: E402
+import label_agreement as la  # noqa: E402
+
+
+def parse_args(argv=None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--version", required=True)
+    parser.add_argument("--min-identity", type=float, default=80.0)
+    parser.add_argument("--min-coverage", type=float, default=0.80)
+    parser.add_argument("--bed-version", help="weight by this version's masking of --assembly")
+    parser.add_argument("--assembly", default="AC_fAstCal1_2")
+    c.add_common_args(parser)
+    return parser.parse_args(argv)
+
+
+def protein_evidence(row: Optional[dict]) -> Tuple[str, str]:
+    """A tesorter_check.py row -> (kind, TEsorter's group)."""
+    if not row or not row.get("ts_order"):
+        return "none", ""
+    g = row["ts_group"]
+    if g == "mixture":
+        return "mixture", g
+    if row["group"] == "Unknown":
+        return "classifies Unknown", g
+    return ("agrees" if row["agrees"] == "yes" else "disagrees"), g
+
+
+def curated_evidence(row: Optional[dict], own: str, min_identity: float, min_coverage: float) -> Tuple[str, str]:
+    """A repbase_match.py row -> (kind, the Repbase entry's group)."""
+    if not row or not row.get("repbase_entry"):
+        return "none", ""
+    g = la.group(row["repbase_label"])
+    if 100 - float(row["divergence"]) < min_identity or float(row["coverage_of_family"]) < min_coverage:
+        return "partial", g
+    if own == "Unknown":
+        return "classifies Unknown", g
+    return ("agrees" if g == own else "disagrees"), g
+
+
+def verdict(own: str, protein: str, curated: str, manual: bool) -> str:
+    if manual:
+        return "manual"
+    if own == "Unknown":
+        return "Unknown"
+    kinds = {protein, curated}
+    if "agrees" in kinds and "disagrees" in kinds:
+        return "conflicting"
+    if "disagrees" in kinds:
+        return "contradicted"
+    if "agrees" in kinds:
+        return "supported"
+    return "no evidence"
+
+
+def main(argv=None) -> None:
+    args = parse_args(argv)
+    _, _, library = c.library_files(args.version)
+    tes = args.scratch / "comparisons" / "tesorter" / f"{args.version}_families.tsv"
+    rep = args.scratch / "comparisons" / "repbase" / f"{args.version}_best_match.tsv"
+    for f in (tes, rep):
+        if not f.exists():
+            c.stop(f"{f} not found (run {'tesorter_check.py' if f == tes else 'repbase_match.py'} --version {args.version})")
+    bed = None
+    if args.bed_version:
+        bed = c.version_folder(args.bed_version) / "masked" / args.assembly / f"{args.assembly}.bed"
+        if not bed.exists():
+            c.stop(f"{bed} not found")
+    target = args.scratch / "comparisons" / "label_evidence" / f"{args.version}_label_evidence.tsv"
+    if target.exists():
+        c.stop(f"{target} exists; results are never overwritten")
+    print(f"{args.version}: the evidence for each label (protein: TEsorter; curated: the full Repbase at >= "
+          f"{args.min_identity:g}% over >= {100 * args.min_coverage:.0f}% of the family; manual: a curation table)"
+          + (f"; weighted by {args.bed_version}'s masking of {args.assembly}" if bed else ""))
+    if not args.go:
+        print("dry run: nothing was read or written. Add --go to gather.")
+        return
+
+    tes_rows = {r["family"]: r for r in csv.DictReader(open(tes), delimiter="\t")}
+    rep_rows = {r["family"].split("#")[0]: r for r in csv.DictReader(open(rep), delimiter="\t")}
+    manual: Dict[str, dict] = {}
+    table = c.version_folder(args.version) / "library" / "curation_table.tsv"
+    if table.exists():
+        manual = {r["family"]: r for r in csv.DictReader(open(table), delimiter="\t") if r["decision"] == "accept"
+                  and r["action"] != "leave"}
+    rows, verdicts = [], {}
+    for f in c.read_families(library):
+        own = la.group(f.label)
+        if f.family.startswith("Repbase_"):
+            p, pg, q, qg, v = "-", "", "curated entry", own, "supported"
+        else:
+            p, pg = protein_evidence(tes_rows.get(f.family))
+            q, qg = curated_evidence(rep_rows.get(f.family), own, args.min_identity, args.min_coverage)
+            v = verdict(own, p, q, f.family in manual)
+        r = rep_rows.get(f.family, {})
+        verdicts[f.family] = (v, p)
+        rows.append([f.family, f.label, own, c.origin(f.name), f.length, p, pg, q, qg, r.get("repbase_entry", ""),
+                     r.get("repbase_species", ""), r.get("divergence", ""), r.get("coverage_of_family", ""),
+                     manual.get(f.family, {}).get("action", ""), v])
+    target.parent.mkdir(parents=True, exist_ok=True)
+    c.write_tsv(target, ["family", "label", "group", "origin", "length", "protein", "protein_group", "curated",
+                         "curated_group", "repbase_entry", "repbase_species", "divergence", "coverage_of_family",
+                         "manual", "verdict"], rows)
+    by_v = Counter(r[14] for r in rows)
+    print(f"\n{len(rows):,} families, by verdict: " + ", ".join(f"{k} {n:,}" for k, n in by_v.most_common()))
+    nod = [r for r in rows if r[5] == "none"]
+    print(f"families without protein domains: {len(nod):,}; their curated evidence: "
+          + ", ".join(f"{k} {n:,}" for k, n in Counter(r[7] for r in nod).most_common()))
+    if bed:
+        bp_v, bp_nod = Counter(), Counter()
+        cur = {r[0]: r[7] for r in rows}
+        for _s, a, b, fam, lab in la.one_label_per_base(la.read_labelled_bed(bed)):
+            if fam in verdicts:
+                v, p = verdicts[fam]
+                bp_v[v] += b - a
+                if p == "none":
+                    bp_nod[cur[fam]] += b - a
+            else:
+                bp_v["simple repeat or other"] += b - a
+        total = sum(bp_v.values())
+        print(f"masked bases ({args.bed_version} on {args.assembly}, {total / 1e6:.1f} Mb), by verdict:")
+        for k, n in bp_v.most_common():
+            print(f"  {k:24s} {n / 1e6:8.2f} Mb  {100 * n / total:5.1f}%")
+        nod_total = sum(bp_nod.values())
+        print(f"  of which in families without protein domains ({nod_total / 1e6:.1f} Mb), by curated evidence:")
+        for k, n in bp_nod.most_common():
+            print(f"    {k:22s} {n / 1e6:8.2f} Mb  {100 * n / nod_total if nod_total else 0:5.1f}%")
+    print(f"table: {target}")
+
+
+if __name__ == "__main__":
+    main()

@@ -126,7 +126,7 @@ def panel_accession(assembly_id: str, panel: str = PANEL_VERSION) -> str:
 
 
 DERIVED_RECORDS = ("merge_record.json", "filter_record.json", "curation_record.json", "combine_record.json",
-                   "repair_record.json", "edta_record.json")
+                   "repair_record.json", "edta_record.json", "manual_record.json")
 
 
 def origin(name: str) -> str:
@@ -140,9 +140,9 @@ def library_files(version: str) -> Tuple[str, Path, Path]:
 
     A merged version (merge_libraries.py), a filtered one (gene_filter.py), a curated one
     (import_curated.py), a combined one (add_to_library.py), a repaired one (repair_library.py) or one cleaned by EDTA
-    (edta_nested.py) has no single build assembly: its library is <version>-families.prefixed.fa, its names already
+    (edta_nested.py) or a hand-curated one (apply_curation.py) has no single build assembly: its library is <version>-families.prefixed.fa, its names already
     carry their sources, and its library/ holds merge_record.json, filter_record.json, curation_record.json,
-    combine_record.json, repair_record.json or edta_record.json. For it, the build id is the version and the
+    combine_record.json, repair_record.json, edta_record.json or manual_record.json. For it, the build id is the version and the
     "original" file is that library itself.
     """
     lib = version_folder(version) / "library"

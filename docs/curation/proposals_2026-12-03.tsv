@@ -1,0 +1,18 @@
+family	action	new_label	cut_in_base	note
+AC_SAMEA123396441_ltr-1_family-361	relabel	LTR/Gypsy		TEsorter: Gypsy gag and integrase, plus one LINE RT; found by the LTR pipeline
+YH_YH1m_ltr-1_family-699	relabel	LTR/Gypsy		TEsorter: Gypsy gag, protease and integrase, plus one LINE RT; found by the LTR pipeline
+DT_SAMEA123396444_ltr-1_family-438	relabel	PLE/Penelope		TEsorter: Penelope RT and endonuclease
+RC_005m_ltr-1_family-146	cut			TEsorter: a PiggyBac transposase inside an LTR element; the repair cut only 375 bp
+MC_MC3m_rnd-1_family-570	cut			TEsorter: a Tc1/mariner transposase inside an L2
+DT_SAMEA123396444_rnd-5_family-35780	cut			TEsorter: a Tc1/mariner transposase inside an Ngaro; the repair cut only 203 bp
+MC_MC3m_ltr-1_family-76	cut		3860-4189	the AFC-SINE upstream of fhl2b (Santos et al. 2014); the segment map's stretch, in RI_v20's coordinates
+DT_SAMEA123396444_ltr-1_family-352	cut		89-403	the AFC-SINE upstream of fhl2b (Santos et al. 2014); the segment map's stretch, in RI_v20's coordinates
+CV_CV1m_rnd-5_family-6226	review			a 3.0 kb family labelled SINE carrying a Gypsy gag: which part is the host is unclear
+MC_MC3m_rnd-5_family-234	review			an 18.7 kb family labelled hAT-Ac with a LINE endonuclease only: likely a mosaic
+MC_MC3m_ltr-1_family-684	leave			a Ginger integrase only; Ginger transposases resemble the integrases of LTR elements
+MC_MC3m_ltr-1_family-273	leave			a Ginger integrase only; Ginger transposases resemble the integrases of LTR elements
+CV_CV1m_ltr-1_family-84	leave			a Ginger integrase only; Ginger transposases resemble the integrases of LTR elements
+RC_005m_ltr-1_family-154	leave			a Ginger integrase only; Ginger transposases resemble the integrases of LTR elements
+DT_SAMEA123396444_rnd-5_family-56	leave			a Ginger integrase only; Ginger transposases resemble the integrases of LTR elements
+MZ_NMK2024a_rnd-5_family-1367	leave			229 bp; one short RT hit cannot separate LINE from LTR
+RC_005m_rnd-1_family-420	leave			179 bp; one short RT hit cannot separate LINE from LTR

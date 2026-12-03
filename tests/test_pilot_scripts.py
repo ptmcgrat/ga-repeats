@@ -62,6 +62,9 @@ import ensembl_split as esp  # noqa: E402
 import fhl2b_test as fht  # noqa: E402
 import tesorter_check as tsc  # noqa: E402
 import repair_audit as rau  # noqa: E402
+import curation_draft as cdr  # noqa: E402
+import apply_curation as apc  # noqa: E402
+import label_evidence as lev  # noqa: E402
 
 DATA = HERE / "data"
 
@@ -1360,6 +1363,83 @@ class RepairAuditTest(unittest.TestCase):
         guests = {"MC_MC3m_rnd-1_family-581": ("Unknown", 1109)}
         self.assertEqual(rau.describe("repbase:Repbase_hAT-8_AFC 97%;self-whole:MC_MC3m_rnd-1_family-581", guests),
                          "repbase:Repbase_hAT-8_AFC 97%; self-whole:MC_MC3m_rnd-1_family-581 (Unknown, 1,109 bp)")
+
+
+class CurationDraftTest(unittest.TestCase):
+    def test_intervals_and_translation(self):
+        self.assertEqual(cdr.parse_intervals("3860-4189; 5000-5100"), [(3860, 4189), (5000, 5100)])
+        self.assertEqual(cdr.parse_intervals(""), [])
+        cuts = [(1, 375)]                                     # family 146: the repair cut 1-375
+        self.assertEqual(cdr.translate((1000, 2000), cuts), (625, 1625))
+        self.assertEqual(cdr.translate((300, 500), cuts), (1, 125))       # the part already cut falls away
+        self.assertIsNone(cdr.translate((10, 200), cuts))                  # wholly cut
+        self.assertEqual(cdr.translate((5000, 6000), [(5309, 5511)]), (5000, 5797))   # a cut inside: joined across it
+        self.assertEqual(cdr.translate((3860, 4189), []), (3860, 4189))
+
+    def test_domains_and_proposed_cut(self):
+        gff = ["f000002\tTEsorter\tCDS\t4893\t5135\t0.32\t+\t2\tID=f000002|Class_I/Penelope:Penelope-ENDO;Name=Penelope-ENDO;"
+               "gene=ENDO;clade=Penelope;coverage=53.8;evalue=1.7e-08;probability=0.83\n",
+               "f000003\tTEsorter\tCDS\t2466\t3179\t0.76\t+\t2\tID=f000003|Class_I/LINE:LINE-RT;Name=LINE-RT;gene=RT;"
+               "clade=LINE;coverage=71.9;evalue=4.7e-68;probability=0.96\n"]
+        doms = cdr.read_domains(gff)
+        self.assertEqual(doms["f000002"], [(4893, 5135, "LINE", "Penelope", "ENDO|Penelope")])
+        self.assertEqual(doms["f000003"][0][2:4], ("LINE", "LINE"))
+        # an LTR family with a TIR transposase: extended to the segment map's stretch around it
+        d = [(3000, 3800, "DNA", "TIR", "TPase|Tc1_Mariner"), (100, 900, "LTR", "LTR", "INT|Ty3_gypsy")]
+        ivs, how = cdr.propose_cut("LTR", d, [(2600, 4100, "unclassified", "")])
+        self.assertEqual(ivs, [(2600, 4100)])
+        self.assertIn("stretch around it", how)
+        ivs, how = cdr.propose_cut("LTR", d, [])
+        self.assertEqual(ivs, [(3000, 3800)])
+        self.assertIn("domain alone", how)
+        self.assertEqual(cdr.propose_cut("LTR", d[1:], [])[0], [])
+
+
+class ApplyCurationTest(unittest.TestCase):
+    def row(self, **kw):
+        r = {"family": "f1", "action": "relabel", "new_label": "LTR/Gypsy", "cut": "", "decision": "accept",
+             "decided_by": "JJ", "date": "2026-12-03"}
+        r.update(kw)
+        return r
+
+    def test_checks(self):
+        L = {"f1": 1000, "f2": 500}
+        self.assertEqual(apc.check([self.row()], L, 80), [])
+        self.assertEqual(apc.check([self.row(decision="reject", decided_by="", action="review")], L, 80), [])
+        problems = {
+            "decision": apc.check([self.row(decision="")], L, 80),
+            "who": apc.check([self.row(decided_by="")], L, 80),
+            "review": apc.check([self.row(action="review")], L, 80),
+            "label": apc.check([self.row(new_label="")], L, 80),
+            "outside": apc.check([self.row(action="cut", cut="900-1200")], L, 80),
+            "too short": apc.check([self.row(action="cut", cut="1-950")], L, 80),
+            "unknown": apc.check([self.row(family="f9")], L, 80),
+            "twice": apc.check([self.row(), self.row()], L, 80)}
+        for k, p in problems.items():
+            self.assertTrue(p, k)
+
+    def test_cut_sequence(self):
+        self.assertEqual(apc.cut_sequence("AAAACCCCGGGGTTTT", [(5, 8), (13, 16)]), "AAAAGGGG")
+
+
+class LabelEvidenceTest(unittest.TestCase):
+    def test_evidence_and_verdicts(self):
+        self.assertEqual(lev.protein_evidence(None), ("none", ""))
+        self.assertEqual(lev.protein_evidence({"ts_order": "LTR", "ts_group": "LTR", "group": "LTR", "agrees": "yes"}),
+                         ("agrees", "LTR"))
+        self.assertEqual(lev.protein_evidence({"ts_order": "mixture", "ts_group": "mixture", "group": "LINE", "agrees": ""}),
+                         ("mixture", "mixture"))
+        rep = {"repbase_entry": "hAT-N6_AFC", "repbase_label": "DNA/hAT-Ac", "divergence": "8.0", "coverage_of_family": "0.95"}
+        self.assertEqual(lev.curated_evidence(rep, "DNA", 80, 0.8), ("agrees", "DNA"))
+        self.assertEqual(lev.curated_evidence(rep, "LTR", 80, 0.8), ("disagrees", "DNA"))
+        self.assertEqual(lev.curated_evidence(dict(rep, coverage_of_family="0.5"), "DNA", 80, 0.8), ("partial", "DNA"))
+        self.assertEqual(lev.curated_evidence(dict(rep, divergence="25"), "DNA", 80, 0.8), ("partial", "DNA"))
+        self.assertEqual(lev.verdict("DNA", "none", "agrees", False), "supported")
+        self.assertEqual(lev.verdict("DNA", "agrees", "disagrees", False), "conflicting")
+        self.assertEqual(lev.verdict("DNA", "none", "disagrees", False), "contradicted")
+        self.assertEqual(lev.verdict("DNA", "none", "partial", False), "no evidence")
+        self.assertEqual(lev.verdict("Unknown", "classifies Unknown", "none", False), "Unknown")
+        self.assertEqual(lev.verdict("DNA", "disagrees", "none", True), "manual")
 
 
 class MergeEffect(unittest.TestCase):
