@@ -7,9 +7,11 @@ For every family of --version, three kinds of evidence for its class (compared a
   curated   its best match in the full Repbase (repbase_match.py), counted by the 80-80-80 rule (Wicker et al. 2007):
             at least --min-identity % identity (100 minus RepeatMasker's divergence; default 80) over at least
             --min-coverage of the family (default 0.80): agrees or disagrees; a weaker match is 'partial', not counted
-  manual    an accepted row of a curation table applied to the version (apply_curation.py)
+  manual    a row of a curation table applied to the version or to an ancestor of it (apply_curation.py; a later
+            decision on a family replaces an earlier one)
 and a verdict:
-  manual           curated by hand
+  manual           changed by hand (relabelled, cut or dropped)
+  manual, kept     reviewed by hand and left as it was (a 'leave' accepted, or a proposal rejected)
   supported        protein or curated evidence agrees, and none disagrees
   conflicting      one kind agrees and another disagrees
   contradicted     evidence disagrees and none agrees
@@ -83,7 +85,10 @@ def domainless_kind(curated: str, own: str, curated_group: str) -> str:
     return "partial, same class" if curated_group == own else "partial, another class"
 
 
-def verdict(own: str, protein: str, curated: str, manual: bool) -> str:
+def verdict(own: str, protein: str, curated: str, manual: str) -> str:
+    """manual: '' (not reviewed), 'kept' (reviewed, unchanged) or the action taken."""
+    if manual == "kept":
+        return "manual, kept"
     if manual:
         return "manual"
     if own == "Unknown":
@@ -123,11 +128,13 @@ def main(argv=None) -> None:
 
     tes_rows = {r["family"]: r for r in csv.DictReader(open(tes), delimiter="\t")}
     rep_rows = {r["family"].split("#")[0]: r for r in csv.DictReader(open(rep), delimiter="\t")}
-    manual: Dict[str, dict] = {}
-    table = c.version_folder(args.version) / "library" / "curation_table.tsv"
-    if table.exists():
-        manual = {r["family"]: r for r in csv.DictReader(open(table), delimiter="\t") if r["decision"] == "accept"
-                  and r["action"] != "leave"}
+    manual: Dict[str, str] = {}
+    for fam, r in c.curation_decisions(args.version).items():
+        decision = r.get("decision", "").strip().lower()
+        if decision == "accept" and r["action"] in ("relabel", "cut", "drop"):
+            manual[fam] = r["action"]
+        elif decision in ("accept", "reject"):
+            manual[fam] = "kept"
     rows, verdicts = [], {}
     for f in c.read_families(library):
         own = la.group(f.label)
@@ -136,12 +143,12 @@ def main(argv=None) -> None:
         else:
             p, pg = protein_evidence(tes_rows.get(f.family))
             q, qg = curated_evidence(rep_rows.get(f.family), own, args.min_identity, args.min_coverage)
-            v = verdict(own, p, q, f.family in manual)
+            v = verdict(own, p, q, manual.get(f.family, ""))
         r = rep_rows.get(f.family, {})
         verdicts[f.family] = (v, p)
         rows.append([f.family, f.label, own, c.origin(f.name), f.length, p, pg, q, qg, r.get("repbase_entry", ""),
                      r.get("repbase_species", ""), r.get("divergence", ""), r.get("coverage_of_family", ""),
-                     manual.get(f.family, {}).get("action", ""), v])
+                     manual.get(f.family, ""), v])
     target.parent.mkdir(parents=True, exist_ok=True)
     c.write_tsv(target, ["family", "label", "group", "origin", "length", "protein", "protein_group", "curated",
                          "curated_group", "repbase_entry", "repbase_species", "divergence", "coverage_of_family",

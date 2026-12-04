@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """The draft table for manual curation: proposed actions with their evidence, for the reviewer (question 2; read-only).
 
-A proposals file (docs/curation/proposals_<date>.tsv: family, action, new_label, cut_in_base, note) names families and
-an action for each: relabel, cut, review or leave. For each family this gathers, on --version (the library to curate):
+A proposals file (docs/curation/proposals_<date>.tsv: family, action, new_label, cut_in_base, note, and optionally cut)
+names families and an action for each: relabel, cut, review or leave; a cut can also carry a new label. For each family this gathers, on --version (the library to curate):
   - TEsorter's protein domains with their positions (its families.dom.gff3, from tesorter_check.py on --version; the
     short names it used are mapped back by library order, checked by sequence length);
-  - the segment map's stretches (--segments, made on --base), translated to --version's coordinates past the cuts its
-    repair made (its repair_table.tsv);
+  - the segment map's stretches (--segments, made on --base), translated to --version's coordinates past every cut
+    made between them, version by version along the lineage (a repair's repair_table.tsv, a curation's accepted cuts);
   - for a cut with no coordinates given: each domain whose class differs from the family's, extended to the segment
-    map's stretch around it where there is one (otherwise the domain alone, which is marked as such); coordinates
-    given in the proposals file are in --base's coordinates and are translated too.
+    map's stretch around it where there is one (otherwise the domain alone, which is marked as such); coordinates in
+    the cut_in_base column are in --base's coordinates and are translated too; coordinates in the cut column are
+    already in --version's and are used as they are.
 The draft leaves decision, decided_by and date empty for the reviewer (docs/curation/README.md); apply_curation.py
 applies the accepted rows.
 
@@ -73,6 +74,30 @@ def translate(iv: Interval, cuts: List[Interval]) -> Optional[Interval]:
     return shift(s), shift(e)
 
 
+def step_cuts(version: str) -> Dict[str, List[Interval]]:
+    """The cuts one version made to its base, by family: its repair's and its accepted curation cuts."""
+    out: Dict[str, List[Interval]] = {}
+    lib = c.version_folder(version) / "library"
+    if (lib / "repair_table.tsv").exists():
+        for r in csv.DictReader(open(lib / "repair_table.tsv"), delimiter="\t"):
+            if r["action"] == "repaired":
+                out[r["family"]] = parse_intervals(r["cut"])
+    if (lib / "curation_table.tsv").exists():
+        for r in csv.DictReader(open(lib / "curation_table.tsv"), delimiter="\t"):
+            if r.get("decision", "").strip().lower() == "accept" and r["action"] == "cut":
+                out[r["family"]] = parse_intervals(r["cut"])
+    return out
+
+
+def translate_through(iv: Interval, steps: List[Dict[str, List[Interval]]], family: str) -> Optional[Interval]:
+    """An interval in the base's coordinates -> the same after every step's cuts, oldest step first."""
+    t: Optional[Interval] = iv
+    for cuts in steps:
+        if t and family in cuts:
+            t = translate(t, cuts[family])
+    return t
+
+
 def domain_group(attributes: str) -> Tuple[str, str, str]:
     """A families.dom.gff3 attribute field -> (class group, order, domain), e.g. ('LINE', 'LINE', 'RT')."""
     attrs = dict(kv.split("=", 1) for kv in attributes.split(";") if "=" in kv)
@@ -128,7 +153,10 @@ def main(argv=None) -> None:
     tes_dir = args.scratch / args.version / "tesorter"
     gff, tes_fa = tes_dir / "families.dom.gff3", tes_dir / "families.fa"
     seg = args.scratch / "comparisons" / "segment_map" / f"{args.segments}_segments.tsv"
-    repair = c.version_folder(args.version) / "library" / "repair_table.tsv"
+    chain = c.lineage(args.version)
+    if args.base not in chain:
+        c.stop(f"{args.base} is not an ancestor of {args.version} (its lineage: {' <- '.join(chain)})")
+    steps = [step_cuts(v) for v in reversed(chain[:chain.index(args.base)])]
     for f in (gff, tes_fa, seg):
         if not f.exists():
             c.stop(f"{f} not found" + (" (run tesorter_check.py on this version)" if f != seg else ""))
@@ -136,7 +164,7 @@ def main(argv=None) -> None:
     if target.exists():
         c.stop(f"{target} exists; results are never overwritten")
     print(f"draft curation table for {args.version} from {args.proposals.name}: TEsorter's domains, the segment map "
-          f"{args.segments} (made on {args.base}, translated past {args.version}'s repair cuts)")
+          f"{args.segments} (made on {args.base}, translated past the cuts of {' and '.join(reversed(chain[:chain.index(args.base)])) or 'no version'})")
     if not args.go:
         print("dry run: nothing was read or written. Add --go to draft.")
         return
@@ -158,11 +186,6 @@ def main(argv=None) -> None:
     stretches: Dict[str, list] = defaultdict(list)
     for r in csv.DictReader(open(seg), delimiter="\t"):
         stretches[r["family"]].append((int(r["start"]), int(r["end"]), r["kind"], r["class"]))
-    cuts_done: Dict[str, List[Interval]] = {}
-    if repair.exists():
-        for r in csv.DictReader(open(repair), delimiter="\t"):
-            if r["action"] == "repaired":
-                cuts_done[r["family"]] = parse_intervals(r["cut"])
     rows = []
     for p in csv.DictReader(open(args.proposals), delimiter="\t"):
         fam_name, action = p["family"].strip(), p["action"].strip()
@@ -171,18 +194,23 @@ def main(argv=None) -> None:
         if fam_name not in by_family:
             c.stop(f"{fam_name} is not a family of {args.version}")
         short, f = by_family[fam_name]
-        done = cuts_done.get(fam_name, [])
         here = []
         for s, e, kind, cls in stretches.get(fam_name, []):
-            t = translate((s, e), done)
+            t = translate_through((s, e), steps, fam_name)
             if t:
                 here.append((t[0], t[1], kind, cls))
         doms = sorted(domains.get(short, []))
         cut_text, how = "", ""
         if action == "cut":
             given = parse_intervals(p.get("cut_in_base", ""))
-            if given:
-                moved = [translate(iv, done) for iv in given]
+            as_is = parse_intervals(p.get("cut", "") or "")
+            if as_is:
+                if any(a < 1 or b > f.length or a > b for a, b in as_is):
+                    c.stop(f"{fam_name}: cut {p['cut']} lies outside its {f.length:,} bp")
+                cut_text = ";".join(f"{a}-{b}" for a, b in merge(as_is))
+                how = f"given in {args.version}'s coordinates"
+            elif given:
+                moved = [translate_through(iv, steps, fam_name) for iv in given]
                 cut_text = ";".join(f"{a}-{b}" for a, b in merge([m for m in moved if m]))
                 how = f"given in {args.base}'s coordinates, translated"
             else:
@@ -190,8 +218,10 @@ def main(argv=None) -> None:
                 cut_text = ";".join(f"{a}-{b}" for a, b in ivs)
         evidence = "; ".join(f"{d} {o} {s}-{e}" for s, e, _g, o, d in doms) or "no TEsorter domain"
         evidence += " | map: " + ("; ".join(f"{a}-{b} {k} {cl or '-'}" for a, b, k, cl in here) or "nothing")
-        if done:
-            evidence += f" | repair already cut (in {args.base}): " + ";".join(f"{a}-{b}" for a, b in done)
+        earlier = [f"{v}: " + ";".join(f"{a}-{b}" for a, b in st[fam_name])
+                   for v, st in zip(reversed(chain[:chain.index(args.base)]), steps) if fam_name in st]
+        if earlier:
+            evidence += " | earlier cuts (each in its base's coordinates): " + "; ".join(earlier)
         if how:
             evidence += f" | proposed cut: {how}"
         rows.append([fam_name, f.label, c.origin(f.name), f.length, action, p.get("new_label", "").strip(), cut_text,
@@ -200,7 +230,7 @@ def main(argv=None) -> None:
     c.write_tsv(target, ["family", "label", "origin", "length", "action", "new_label", "cut", "evidence", "proposed_by",
                          "decision", "decided_by", "date", "notes"], rows)
     for r in rows:
-        what = {"relabel": f"-> {r[5]}", "cut": f"cut {r[6] or '(nothing found)'}"}.get(r[4], "")
+        what = {"relabel": f"-> {r[5]}", "cut": f"cut {r[6] or '(nothing found)'}" + (f", -> {r[5]}" if r[5] else "")}.get(r[4], "")
         print(f"  {r[0]:40s} {r[1]:18s} {r[3]:>6,} bp  {r[4]:8s} {what}")
     print(f"draft: {target}\nfill in decision (accept or reject), decided_by and date on every row, then apply_curation.py")
 

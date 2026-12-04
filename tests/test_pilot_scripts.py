@@ -1421,6 +1421,48 @@ class ApplyCurationTest(unittest.TestCase):
     def test_cut_sequence(self):
         self.assertEqual(apc.cut_sequence("AAAACCCCGGGGTTTT", [(5, 8), (13, 16)]), "AAAAGGGG")
 
+    def test_cut_with_relabel(self):
+        L = {"f1": 1000}
+        self.assertEqual(apc.check([self.row(action="cut", cut="100-300", new_label="Unknown")], L, 80), [])
+        self.assertTrue(apc.check([self.row(action="cut", cut="100-300", new_label="SINE / AFC")], L, 80))
+
+
+class LineageTest(unittest.TestCase):
+    """A chain like ours: RI_v20 merged; RI_v26 repaired; RI_v28 and RI_v30 curated by hand."""
+
+    def test_lineage_cuts_and_decisions(self):
+        import json
+        tmp = Path(tempfile.mkdtemp())
+        saved = c.version_folder
+        c.version_folder = lambda v: tmp / v
+        try:
+            def lib(v):
+                (tmp / v / "library").mkdir(parents=True, exist_ok=True)
+                return tmp / v / "library"
+            (lib("RI_v20") / "merge_record.json").write_text(json.dumps({"version": "RI_v20", "sources": ["a", "b"]}))
+            (lib("RI_v26") / "repair_record.json").write_text(json.dumps({"version": "RI_v26", "base_version": "RI_v20"}))
+            (lib("RI_v26") / "repair_table.tsv").write_text("family\tlabel\tlength\taction\tcut\n"
+                                                            "fam146\tLTR/Unknown\t12975\trepaired\t1-375\n")
+            head = "family\taction\tnew_label\tcut\tdecision\tdecided_by\tdate\n"
+            (lib("RI_v28") / "manual_record.json").write_text(json.dumps({"version": "RI_v28", "base_version": "RI_v26"}))
+            (lib("RI_v28") / "curation_table.tsv").write_text(head + "fam76\tcut\t\t3860-4189\taccept\tJJ\t2026-12-03\n"
+                                                              "fam146\tcut\t\t130-11648\treject\tJJ\t2026-12-03\n"
+                                                              "fam361\trelabel\tLTR/Gypsy\t\taccept\tJJ\t2026-12-03\n")
+            (lib("RI_v30") / "manual_record.json").write_text(json.dumps({"version": "RI_v30", "base_version": "RI_v28"}))
+            (lib("RI_v30") / "curation_table.tsv").write_text(head + "fam361\tleave\t\t\taccept\tJJ\t2026-12-04\n")
+            self.assertEqual(c.lineage("RI_v30"), ["RI_v30", "RI_v28", "RI_v26", "RI_v20"])
+            d = c.curation_decisions("RI_v30")
+            self.assertEqual((d["fam361"]["action"], d["fam361"]["applied_in"]), ("leave", "RI_v30"))   # the later decision
+            self.assertEqual(d["fam76"]["applied_in"], "RI_v28")
+            steps = [cdr.step_cuts(v) for v in ("RI_v26", "RI_v28", "RI_v30")]
+            self.assertEqual(steps[0], {"fam146": [(1, 375)]})
+            self.assertEqual(steps[1], {"fam76": [(3860, 4189)]})                  # the rejected cut is not a cut
+            self.assertEqual(cdr.translate_through((5000, 6000), steps, "fam76"), (4670, 5670))
+            self.assertEqual(cdr.translate_through((1000, 2000), steps, "fam146"), (625, 1625))
+            self.assertEqual(cdr.translate_through((100, 200), steps, "fam1"), (100, 200))
+        finally:
+            c.version_folder = saved
+
 
 class LabelEvidenceTest(unittest.TestCase):
     def test_evidence_and_verdicts(self):
@@ -1434,12 +1476,13 @@ class LabelEvidenceTest(unittest.TestCase):
         self.assertEqual(lev.curated_evidence(rep, "LTR", 80, 0.8), ("disagrees", "DNA"))
         self.assertEqual(lev.curated_evidence(dict(rep, coverage_of_family="0.5"), "DNA", 80, 0.8), ("partial", "DNA"))
         self.assertEqual(lev.curated_evidence(dict(rep, divergence="25"), "DNA", 80, 0.8), ("partial", "DNA"))
-        self.assertEqual(lev.verdict("DNA", "none", "agrees", False), "supported")
-        self.assertEqual(lev.verdict("DNA", "agrees", "disagrees", False), "conflicting")
-        self.assertEqual(lev.verdict("DNA", "none", "disagrees", False), "contradicted")
-        self.assertEqual(lev.verdict("DNA", "none", "partial", False), "no evidence")
-        self.assertEqual(lev.verdict("Unknown", "classifies Unknown", "none", False), "Unknown")
-        self.assertEqual(lev.verdict("DNA", "disagrees", "none", True), "manual")
+        self.assertEqual(lev.verdict("DNA", "none", "agrees", ""), "supported")
+        self.assertEqual(lev.verdict("DNA", "agrees", "disagrees", ""), "conflicting")
+        self.assertEqual(lev.verdict("DNA", "none", "disagrees", ""), "contradicted")
+        self.assertEqual(lev.verdict("DNA", "none", "partial", ""), "no evidence")
+        self.assertEqual(lev.verdict("Unknown", "classifies Unknown", "none", ""), "Unknown")
+        self.assertEqual(lev.verdict("DNA", "disagrees", "none", "relabel"), "manual")
+        self.assertEqual(lev.verdict("LTR", "disagrees", "none", "kept"), "manual, kept")
         self.assertEqual(lev.domainless_kind("partial", "DNA", "DNA"), "partial, same class")
         self.assertEqual(lev.domainless_kind("partial", "DNA", "LINE"), "partial, another class")
         self.assertEqual(lev.domainless_kind("partial", "Unknown", "DNA"), "partial (Unknown family)")

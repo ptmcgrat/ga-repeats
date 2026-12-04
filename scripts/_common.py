@@ -17,6 +17,7 @@ import csv
 import functools
 import gzip
 import hashlib
+import json
 import os
 import re
 import shlex
@@ -133,6 +134,40 @@ def origin(name: str) -> str:
     """Which RepeatModeler stage built a family: its LTR pipeline (ltr-1, or ltr_1 as TEtrimmer writes it) or
     RepeatScout/RECON (rnd-N)."""
     return "LTR pipeline" if re.search(r"_ltr[-_]1_", name) else "RepeatScout/RECON"
+
+
+def lineage(version: str) -> List[str]:
+    """A version and its ancestors, newest first, following the base_version of its derived records (a merged or
+    concatenated version, which has sources rather than a base, ends the chain)."""
+    out: List[str] = []
+    v: Optional[str] = version
+    while v and v not in out:
+        out.append(v)
+        nxt = None
+        for name in DERIVED_RECORDS:
+            path = version_folder(v) / "library" / name
+            if path.exists():
+                try:
+                    nxt = json.loads(path.read_text()).get("base_version")
+                except (OSError, ValueError):
+                    nxt = None
+                if nxt:
+                    break
+        v = nxt
+    return out
+
+
+def curation_decisions(version: str) -> Dict[str, dict]:
+    """The decisions of every curation table applied along a version's lineage (apply_curation.py's
+    curation_table.tsv), oldest first so that a later decision on a family replaces an earlier one."""
+    out: Dict[str, dict] = {}
+    for v in reversed(lineage(version)):
+        table = version_folder(v) / "library" / "curation_table.tsv"
+        if table.exists():
+            with open(table, newline="") as handle:
+                for r in csv.DictReader(handle, delimiter="\t"):
+                    out[r["family"]] = dict(r, applied_in=v)
+    return out
 
 
 def library_files(version: str) -> Tuple[str, Path, Path]:

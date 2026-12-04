@@ -8,8 +8,9 @@ drop, leave), new_label, cut ('start-end;start-end', 1-based and inclusive, in -
   - an accepted row is not left at 'review'; a relabel has a new label (Class or Class/Subclass);
   - a cut lies inside the family and leaves at least --min-length bp (default 80; otherwise choose 'drop');
   - every family is in --version, and appears once.
-Accepted rows are applied: a relabel changes the label after '#'; a cut removes the stretches and joins the sides; a
-drop removes the family; leave changes nothing. Rejected rows change nothing. Every other family is copied unchanged.
+Accepted rows are applied: a relabel changes the label after '#'; a cut removes the stretches and joins the sides, and
+relabels the family too when the row gives a new label (what is left after the cut is another class); a drop removes
+the family; leave changes nothing. Rejected rows change nothing. Every other family is copied unchanged.
 
 Usage (from the repository root):
   python scripts/apply_curation.py --version RI_v26 --table <reviewed table> --new RI_v28          # dry run: the checks
@@ -64,8 +65,10 @@ def check(rows: List[dict], lengths: Dict[str, int], min_length: int) -> List[st
             problems.append(f"{fam}: accepted without decided_by and date")
         if action not in APPLIED:
             problems.append(f"{fam}: action {action!r} cannot be accepted; change it to one of {', '.join(APPLIED)}")
-        if action == "relabel" and (not r["new_label"] or " " in r["new_label"] or r["new_label"].count("/") > 1):
+        if action == "relabel" and not r["new_label"]:
             problems.append(f"{fam}: relabel needs a new label like LTR/Gypsy")
+        if r["new_label"] and (" " in r["new_label"] or r["new_label"].count("/") > 1):
+            problems.append(f"{fam}: cannot read the new label {r['new_label']!r}; write it like LTR/Gypsy")
         if action == "cut":
             try:
                 ivs = cd.parse_intervals(r["cut"])
@@ -147,8 +150,9 @@ def main(argv=None) -> None:
                 out.write(f">{family}#{r['new_label']}\n{seq}\n")
                 done["relabelled"] += 1
             elif r["action"] == "cut":
-                out.write(f">{full}\n{cut_sequence(seq, cd.parse_intervals(r['cut']))}\n")
-                done["cut"] += 1
+                name = f"{family}#{r['new_label']}" if r["new_label"] else full
+                out.write(f">{name}\n{cut_sequence(seq, cd.parse_intervals(r['cut']))}\n")
+                done["cut and relabelled" if r["new_label"] else "cut"] += 1
     c.write_tsv(work / "curation_table.tsv", list(rows[0].keys()), [list(r.values()) for r in rows])
     record = {"version": args.new, "kind": "library curated by hand (an accepted curation table)",
               "base_version": args.version, "base_library": str(library), "base_sha256": c.sha256(library),
