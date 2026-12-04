@@ -15,9 +15,11 @@ and a verdict:
   contradicted     evidence disagrees and none agrees
   no evidence      neither protein nor curated evidence says anything
   Unknown          the family is labelled Unknown (the evidence's class, if any, is shown)
-Repbase entries in a version (Repbase_...) are curated by definition. With --bed (a masking by a version holding these
+Repbase entries in a version (Repbase_...) are curated by definition, also when they are in --bed-version's library but
+not in --version's (RI_v27 is RI_v26 plus the Repbase subset). With --bed-version (a masking by a version holding these
 families, e.g. RI_v27's of fAstCal1.2), every count is also given in masked bases, one label per base; the families
-without protein domains are summarised on their own.
+without protein domains are summarised on their own, their partial Repbase matches split by whether the match names
+the same class as the family's (a weaker signal than the 80-80-80 rule).
 
 Usage (from the repository root):
   python scripts/label_evidence.py --version RI_v26 --bed-version RI_v27 --assembly AC_fAstCal1_2          # dry run
@@ -70,6 +72,15 @@ def curated_evidence(row: Optional[dict], own: str, min_identity: float, min_cov
     if own == "Unknown":
         return "classifies Unknown", g
     return ("agrees" if g == own else "disagrees"), g
+
+
+def domainless_kind(curated: str, own: str, curated_group: str) -> str:
+    """The curated evidence of a family without protein domains, a partial match split by the class it names."""
+    if curated != "partial":
+        return curated
+    if own == "Unknown":
+        return "partial (Unknown family)"
+    return "partial, same class" if curated_group == own else "partial, another class"
 
 
 def verdict(own: str, protein: str, curated: str, manual: bool) -> str:
@@ -142,13 +153,15 @@ def main(argv=None) -> None:
           + ", ".join(f"{k} {n:,}" for k, n in Counter(r[7] for r in nod).most_common()))
     if bed:
         bp_v, bp_nod = Counter(), Counter()
-        cur = {r[0]: r[7] for r in rows}
+        cur = {r[0]: domainless_kind(r[7], r[2], r[8]) for r in rows}
         for _s, a, b, fam, lab in la.one_label_per_base(la.read_labelled_bed(bed)):
             if fam in verdicts:
                 v, p = verdicts[fam]
                 bp_v[v] += b - a
                 if p == "none":
                     bp_nod[cur[fam]] += b - a
+            elif fam.startswith("Repbase_"):
+                bp_v["supported (Repbase entry)"] += b - a
             else:
                 bp_v["simple repeat or other"] += b - a
         total = sum(bp_v.values())

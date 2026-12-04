@@ -1440,6 +1440,10 @@ class LabelEvidenceTest(unittest.TestCase):
         self.assertEqual(lev.verdict("DNA", "none", "partial", False), "no evidence")
         self.assertEqual(lev.verdict("Unknown", "classifies Unknown", "none", False), "Unknown")
         self.assertEqual(lev.verdict("DNA", "disagrees", "none", True), "manual")
+        self.assertEqual(lev.domainless_kind("partial", "DNA", "DNA"), "partial, same class")
+        self.assertEqual(lev.domainless_kind("partial", "DNA", "LINE"), "partial, another class")
+        self.assertEqual(lev.domainless_kind("partial", "Unknown", "DNA"), "partial (Unknown family)")
+        self.assertEqual(lev.domainless_kind("agrees", "DNA", "DNA"), "agrees")
 
 
 class MergeEffect(unittest.TestCase):

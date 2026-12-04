@@ -1,6 +1,6 @@
 # Repeats (project 1): established findings
 
-**Version 11, 2026-12-03** (B31 completed; B32: the fixed repair, judged by TEsorter; B33: the LTR-pipeline families with other labels; C6 updated). Version 10, 2026-12-02: B30, the disagreement with Ensembl explained; B31, the held-out AFC-SINE insertion fails; C6, the audit's problems. Version 9, 2026-12-02: B28, our repair against EDTA's nested-insertion cleanup; B29, LTR-pipeline families with other labels. Version 8, 2026-12-01: B27, what composites mislabel, measured by relabelling; C1 narrowed. Version 7, 2026-12-01: B25, the shuffled-chromosome control; B26, a first count of composite families. Version 6, 2026-11-30: B19–B24, the seven builds, their merge and benchmark, the published insertions explained; C1 narrowed, C5 resolved. Version 5, 2026-11-25: B15–B18 on Quah et al.'s assembly fAstCal1.2; C4 narrowed. Version 4, 2026-11-23: C4, Quah et al.'s figures are for another assembly. Version 3, 2026-11-19: B5 checked independently; B12–B14 added; C2 resolved as B12; C5 added. A record of what our data show, kept for framing a paper. It is updated whenever a result
+**Version 12, 2026-12-03** (B34: the evidence for the labels). Version 11, 2026-12-03: B31 completed; B32, the fixed repair, judged by TEsorter; B33, the LTR-pipeline families with other labels; C6 updated. Version 10, 2026-12-02: B30, the disagreement with Ensembl explained; B31, the held-out AFC-SINE insertion fails; C6, the audit's problems. Version 9, 2026-12-02: B28, our repair against EDTA's nested-insertion cleanup; B29, LTR-pipeline families with other labels. Version 8, 2026-12-01: B27, what composites mislabel, measured by relabelling; C1 narrowed. Version 7, 2026-12-01: B25, the shuffled-chromosome control; B26, a first count of composite families. Version 6, 2026-11-30: B19–B24, the seven builds, their merge and benchmark, the published insertions explained; C1 narrowed, C5 resolved. Version 5, 2026-11-25: B15–B18 on Quah et al.'s assembly fAstCal1.2; C4 narrowed. Version 4, 2026-11-23: C4, Quah et al.'s figures are for another assembly. Version 3, 2026-11-19: B5 checked independently; B12–B14 added; C2 resolved as B12; C5 added. A record of what our data show, kept for framing a paper. It is updated whenever a result
 becomes solid, and it is not the specification: decisions and open questions stay in `repeats_spec.md`.
 
 **What counts as established:** measured on our data, with a stated method, from recorded inputs that the repository's
@@ -483,6 +483,28 @@ another label. Four carry Gypsy proteins with a LINE or DNA label: `AC_SAMEA1233
 Gypsy gag and integrase, a LINE RT), `YH_YH1m_ltr-1_family-699` (LINE/Rex-Babar; Gypsy gag, protease and integrase,
 a LINE RT), `MC_MC3m_ltr-1_family-293` (LINE/L1; a mixture) and `RC_005m_ltr-1_family-727` (DNA/Maverick; a mixture).
 The families behind the audit's ERV1 reading (359, 619, 120, 7727) carry no domain TEsorter finds.
+
+**B34. About half of the masked bases carry an independently supported label, and 1% a contradicted one.** For each
+family of `RI_v26`: protein evidence (TEsorter) and curated evidence (its best match in the full Repbase 20181026,
+49,011 entries, counted by the 80-80-80 rule: at least 80% identity over at least 80% of the family). Weighted by
+`RI_v27`'s masking of fAstCal1.2 (374.2 Mb):
+
+| the label of a masked base is | Mb | share |
+|---|---|---|
+| supported: TEsorter or the full Repbase agrees, and neither disagrees | 144.1 | 38.5% |
+| a Repbase entry of the library (curated) | 50.7 | 13.6% |
+| simple repeats and low complexity | 13.1 | 3.5% |
+| without evidence either way | 108.5 | 29.0% |
+| Unknown | 54.1 | 14.5% |
+| contradicted (58 families) | 3.7 | 1.0% |
+
+- **By family:** 2,452 supported, 4,564 without evidence, 3,095 Unknown, 58 contradicted, 2 conflicting.
+- **Of the 204.0 Mb in families without protein domains,** the full Repbase agrees over 41.3 Mb (20.2%), disagrees
+  over 2.8 Mb (1.4%), classifies Unknown families over 6.4 Mb (3.1%), matches only in part (below the 80-80-80 rule)
+  over 118.4 Mb (58.0%), and not at all over 35.2 Mb (17.2%).
+- **Among families matched over 80% of their length** (`repbase_match.py`, by RepeatMasker's top class), Repbase's
+  class is ours for 99.5% of DNA, 98.9% of LINE and 83.1% of LTR families.
+- Repbase is not wholly independent of RepeatClassifier's labels (its source, Dfam, shares history with Repbase).
 
 ## C. Not yet established
 
