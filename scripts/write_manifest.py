@@ -13,6 +13,12 @@ Collects, for one version folder:
     mask_genomes.py's run record) and a fresh BED check;
   - the commands, as run.
 
+A derived version (merged, repaired, curated, combined, tagged; it has no RepeatModeler run) gets instead:
+  - its derivation: every version along its lineage, back to the merge, with each step's record file, checksum
+    and a summary (kind, base, counts, decisions); and the merge's source builds, with their manifests' checksums;
+  - the label-evidence table stored in its library (label_evidence.py --into-library) and the gene tags
+    (gene_filter.py's tag_table.tsv), summarised, if present;
+  - the library files, the masked set and the masking commands, as for a build.
 A version folder's files are never replaced, so the manifest is written once, when the
 folder is complete (after its masking). Without --go it is only printed.
 
@@ -23,12 +29,14 @@ Example:
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import os
 import re
 import socket
 import subprocess
 import sys
+from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -170,11 +178,135 @@ def ga_common_version() -> str:
 
 # ---------------------------------------------------------------- main
 
+SUMMARY_KEYS = ("kind", "base_version", "source_version", "sources", "added", "applied", "accepted", "rejected",
+                "decided_by", "dates", "counts", "table")
+
+
+def masked_section(args: argparse.Namespace, vdir: Path) -> Tuple[List[dict], List[str]]:
+    """Every masked/<assembly>/ of a version folder, checked, with its masking command."""
+    masked, commands = [], []
+    masked_root = vdir / "masked"
+    for folder in sorted(p for p in masked_root.glob("*") if p.is_dir()) if masked_root.exists() else []:
+        assembly = folder.name
+        record_file = args.scratch / args.version / "masking" / assembly / "run_record.json"
+        record = json.loads(record_file.read_text()) if record_file.exists() else {}
+        bed = folder / f"{assembly}.bed"
+        lengths = c.fasta_lengths(c.genome_path(assembly, c.panel_accession(assembly)))
+        with open(bed) as handle:
+            rows = [line.rstrip("\n").split("\t") for line in handle if not line.startswith("#")]
+        problems = c.check_bed(rows, lengths)
+        masked.append({
+            "assembly_id": assembly,
+            "accession_version": c.panel_accession(assembly),
+            "files": [p.name for p in sorted(folder.iterdir())],
+            "command": record.get("command", "MISSING: no run record from mask_genomes.py"),
+            "started": record.get("started"), "finished": record.get("finished"),
+            "annotations": record.get("annotations"), "masked_bp": record.get("masked_bp"),
+            "genome_bp": sum(lengths.values()),
+            "bed_check": "passed" if not problems else "FAILED: " + "; ".join(problems[:3]),
+        })
+        commands.append(record.get("command", f"MISSING: masking command for {assembly}"))
+    return masked, commands
+
+
+def finish(args: argparse.Namespace, vdir: Path, manifest: dict, problems: List[str], masked: List[dict]) -> None:
+    """Print the manifest, then write it once if nothing is wrong and --go is given."""
+    text = "\n".join(to_yaml(manifest)) + "\n"
+    print(text)
+    if not masked:
+        problems.append("nothing is masked yet; the manifest is written once the version folder is complete")
+    if any(not m["bed_check"].startswith("passed") for m in masked):
+        problems.append("a masked BED failed its check")
+    if any(str(m["command"]).startswith("MISSING") for m in masked):
+        problems.append("a masking run record is missing")
+    if problems:
+        if args.go:
+            c.stop("; ".join(problems))
+        print("NOT READY TO WRITE: " + "; ".join(problems))
+        return
+    if not args.go:
+        print("dry run: nothing was written. Add --go to write it (once).")
+        return
+    if (vdir / "MANIFEST.yaml").exists():
+        c.stop(f"{vdir / 'MANIFEST.yaml'} already exists; a version folder's files are never replaced")
+    with open(vdir / "MANIFEST.yaml", "x") as handle:
+        handle.write(text)
+    print(f"written: {vdir / 'MANIFEST.yaml'}")
+
+
+def derivation(version: str) -> Tuple[List[dict], List[dict]]:
+    """The steps along a derived version's lineage (newest first) and the merge's source builds."""
+    steps, builds = [], []
+    for v in c.lineage(version):
+        lib = c.version_folder(v) / "library"
+        name = next((n for n in c.DERIVED_RECORDS if (lib / n).exists()), None)
+        if name is None:
+            steps.append({"version": v, "record": "none (a build)"})
+            continue
+        rec = json.loads((lib / name).read_text())
+        steps.append({"version": v, "record": name, "record_sha256": c.sha256(lib / name),
+                      **{k: rec[k] for k in SUMMARY_KEYS if k in rec}})
+        if name == "merge_record.json":
+            for src in rec.get("sources", []):
+                sv = src.get("version") if isinstance(src, dict) else str(src)
+                man = c.version_folder(sv) / "MANIFEST.yaml" if sv else None
+                builds.append({"version": sv, "manifest": str(man) if man and man.exists() else "not written",
+                               "manifest_sha256": c.sha256(man) if man and man.exists() else None})
+    return steps, builds
+
+
+def evidence_summary(lib: Path, version: str) -> Dict[str, object]:
+    """The label-evidence table and the gene tags stored in a library folder, counted."""
+    out: Dict[str, object] = {}
+    table = lib / f"{version}-label_evidence.tsv"
+    if table.exists():
+        with open(table, newline="") as handle:
+            rows = list(csv.DictReader(handle, delimiter="\t"))
+        out["label_evidence"] = {"file": table.name, "families": len(rows),
+                                 "by_verdict": dict(Counter(r["verdict"] for r in rows).most_common())}
+    tags = lib / "tag_table.tsv"
+    if tags.exists():
+        with open(tags, newline="") as handle:
+            rows = list(csv.DictReader(handle, delimiter="\t"))
+        key = next((k for k in ("category", "tag") if rows and k in rows[0]), None)
+        out["gene_tags"] = {"file": tags.name, "rows": len(rows),
+                            "by_category": dict(Counter(r[key] for r in rows).most_common()) if key else None}
+    return out
+
+
+def derived_manifest(args: argparse.Namespace, vdir: Path, lib: Path) -> None:
+    steps, builds = derivation(args.version)
+    masked, commands = masked_section(args, vdir)
+    manifest = {
+        "version": args.version,
+        "purpose": args.purpose,
+        "panel_version": c.PANEL_VERSION,
+        "host": socket.gethostname(),
+        "written": f"{datetime.now():%Y-%m-%d %H:%M}",
+        "kind": steps[0].get("kind", "derived library"),
+        "derivation": steps,
+        "source_builds": builds,
+        **evidence_summary(lib, args.version),
+        "masked_set": [{"assembly_id": m["assembly_id"], "accession_version": m["accession_version"]} for m in masked],
+        "checks": {"masked_bed_checks": [f"{m['assembly_id']}: {m['bed_check']}" for m in masked]},
+        "tools": {"image": IMAGE_TAG, "image_file": str(args.sif),
+                  "image_sha256": c.sha256(args.sif) if args.sif.exists() else "MISSING",
+                  "apptainer": apptainer_version(), "ga_common": ga_common_version()},
+        "library": [{"file": p.name, "sha256": c.sha256(p)} for p in sorted(lib.iterdir()) if p.is_file()],
+        "masked": masked,
+        "commands": commands,
+    }
+    finish(args, vdir, manifest, [], masked)
+
+
 def main(argv=None) -> None:
     args = parse_args(argv)
     vdir = c.version_folder(args.version)
-    build_id, original, prefixed = c.library_files(args.version)
     lib = vdir / "library"
+    if any((lib / n).exists() for n in c.DERIVED_RECORDS):
+        derived_manifest(args, vdir, lib)
+        return
+    build_id, original, prefixed = c.library_files(args.version)
     accession = c.panel_accession(build_id)
     genome = c.genome_path(build_id, accession)
     rmod_log = lib / f"{build_id}-rmod.log"
@@ -204,28 +336,8 @@ def main(argv=None) -> None:
         f"awk -v p=\"{build_id}_\" '/^>/ {{sub(/^>/, \">\" p)}} {{print}}' {original} > {prefixed}",
     ]
 
-    masked = []
-    masked_root = vdir / "masked"
-    for folder in sorted(p for p in masked_root.glob("*") if p.is_dir()) if masked_root.exists() else []:
-        assembly = folder.name
-        record_file = args.scratch / args.version / "masking" / assembly / "run_record.json"
-        record = json.loads(record_file.read_text()) if record_file.exists() else {}
-        bed = folder / f"{assembly}.bed"
-        lengths = c.fasta_lengths(c.genome_path(assembly, c.panel_accession(assembly)))
-        with open(bed) as handle:
-            rows = [line.rstrip("\n").split("\t") for line in handle if not line.startswith("#")]
-        problems = c.check_bed(rows, lengths)
-        masked.append({
-            "assembly_id": assembly,
-            "accession_version": c.panel_accession(assembly),
-            "files": [p.name for p in sorted(folder.iterdir())],
-            "command": record.get("command", "MISSING: no run record from mask_genomes.py"),
-            "started": record.get("started"), "finished": record.get("finished"),
-            "annotations": record.get("annotations"), "masked_bp": record.get("masked_bp"),
-            "genome_bp": sum(lengths.values()),
-            "bed_check": "passed" if not problems else "FAILED: " + "; ".join(problems[:3]),
-        })
-        commands.append(record.get("command", f"MISSING: masking command for {assembly}"))
+    masked, mask_commands = masked_section(args, vdir)
+    commands += mask_commands
 
     manifest = {
         "version": args.version,
@@ -277,31 +389,8 @@ def main(argv=None) -> None:
         "masked": masked,
         "commands": commands,
     }
-    text = "\n".join(to_yaml(manifest)) + "\n"
-    print(text)
-
-    problems = []
-    if not counts_agree:
-        problems.append("the genome, BuildDatabase and RepeatModeler counts disagree")
-    if not masked:
-        problems.append("nothing is masked yet; the manifest is written once the version folder is complete")
-    if any(not m["bed_check"].startswith("passed") for m in masked):
-        problems.append("a masked BED failed its check")
-    if any(str(m["command"]).startswith("MISSING") for m in masked):
-        problems.append("a masking run record is missing")
-    if problems:
-        if args.go:
-            c.stop("; ".join(problems))
-        print("NOT READY TO WRITE: " + "; ".join(problems))
-        return
-    if not args.go:
-        print("dry run: nothing was written. Add --go to write it (once).")
-        return
-    if (vdir / "MANIFEST.yaml").exists():
-        c.stop(f"{vdir / 'MANIFEST.yaml'} already exists; a version folder's files are never replaced")
-    with open(vdir / "MANIFEST.yaml", "x") as handle:
-        handle.write(text)
-    print(f"written: {vdir / 'MANIFEST.yaml'}")
+    problems = [] if counts_agree else ["the genome, BuildDatabase and RepeatModeler counts disagree"]
+    finish(args, vdir, manifest, problems, masked)
 
 
 if __name__ == "__main__":

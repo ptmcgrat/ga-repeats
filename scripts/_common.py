@@ -137,8 +137,9 @@ def origin(name: str) -> str:
 
 
 def lineage(version: str) -> List[str]:
-    """A version and its ancestors, newest first, following the base_version of its derived records (a merged or
-    concatenated version, which has sources rather than a base, ends the chain)."""
+    """A version and its ancestors, newest first, following the base_version of its derived records, or the
+    source_version of a tagged one (gene_filter.py); a merged or concatenated version, which has sources rather than a
+    base, ends the chain."""
     out: List[str] = []
     v: Optional[str] = version
     while v and v not in out:
@@ -148,7 +149,8 @@ def lineage(version: str) -> List[str]:
             path = version_folder(v) / "library" / name
             if path.exists():
                 try:
-                    nxt = json.loads(path.read_text()).get("base_version")
+                    rec = json.loads(path.read_text())
+                    nxt = rec.get("base_version") or rec.get("source_version")
                 except (OSError, ValueError):
                     nxt = None
                 if nxt:

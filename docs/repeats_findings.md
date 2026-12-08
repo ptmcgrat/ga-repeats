@@ -1,6 +1,6 @@
 # Repeats (project 1): established findings
 
-**Version 14, 2026-12-07** (B36 corrected; B37: the AFC-SINE family added, and what remains). Version 13, 2026-12-04: B35, the curated library; B36, the AFC-SINE has no family of its own. Version 12, 2026-12-03: B34, the evidence for the labels. Version 11, 2026-12-03: B31 completed; B32, the fixed repair, judged by TEsorter; B33, the LTR-pipeline families with other labels; C6 updated. Version 10, 2026-12-02: B30, the disagreement with Ensembl explained; B31, the held-out AFC-SINE insertion fails; C6, the audit's problems. Version 9, 2026-12-02: B28, our repair against EDTA's nested-insertion cleanup; B29, LTR-pipeline families with other labels. Version 8, 2026-12-01: B27, what composites mislabel, measured by relabelling; C1 narrowed. Version 7, 2026-12-01: B25, the shuffled-chromosome control; B26, a first count of composite families. Version 6, 2026-11-30: B19–B24, the seven builds, their merge and benchmark, the published insertions explained; C1 narrowed, C5 resolved. Version 5, 2026-11-25: B15–B18 on Quah et al.'s assembly fAstCal1.2; C4 narrowed. Version 4, 2026-11-23: C4, Quah et al.'s figures are for another assembly. Version 3, 2026-11-19: B5 checked independently; B12–B14 added; C2 resolved as B12; C5 added. A record of what our data show, kept for framing a paper. It is updated whenever a result
+**Version 15, 2026-12-08** (B38: the third curation; what remains of the AFC-SINE is a known limitation). Version 14, 2026-12-07: B36 corrected; B37, the AFC-SINE family added, and what remains. Version 13, 2026-12-04: B35, the curated library; B36, the AFC-SINE has no family of its own. Version 12, 2026-12-03: B34, the evidence for the labels. Version 11, 2026-12-03: B31 completed; B32, the fixed repair, judged by TEsorter; B33, the LTR-pipeline families with other labels; C6 updated. Version 10, 2026-12-02: B30, the disagreement with Ensembl explained; B31, the held-out AFC-SINE insertion fails; C6, the audit's problems. Version 9, 2026-12-02: B28, our repair against EDTA's nested-insertion cleanup; B29, LTR-pipeline families with other labels. Version 8, 2026-12-01: B27, what composites mislabel, measured by relabelling; C1 narrowed. Version 7, 2026-12-01: B25, the shuffled-chromosome control; B26, a first count of composite families. Version 6, 2026-11-30: B19–B24, the seven builds, their merge and benchmark, the published insertions explained; C1 narrowed, C5 resolved. Version 5, 2026-11-25: B15–B18 on Quah et al.'s assembly fAstCal1.2; C4 narrowed. Version 4, 2026-11-23: C4, Quah et al.'s figures are for another assembly. Version 3, 2026-11-19: B5 checked independently; B12–B14 added; C2 resolved as B12; C5 added. A record of what our data show, kept for framing a paper. It is updated whenever a result
 becomes solid, and it is not the specification: decisions and open questions stay in `repeats_spec.md`.
 
 **What counts as established:** measured on our data, with a stated method, from recorded inputs that the repository's
@@ -549,6 +549,23 @@ of it in 24 families that hold a full copy (at least 200 of the entry's 342 bp) 
 0.20 Mb in 11 families holding only a partial match, and 0.04 Mb in Repbase's `DNA33d_AFC` and `DNA33a_AFC` and a
 simple repeat (segments these share with the AFC-SINE). So `SINE_AFC` run alone also reaches segments the AFC-SINE
 shares with other elements, and the 1.32 Mb is an upper bound on the AFC-SINE copies still labelled another class.
+
+**B38. A third curation brings 80% of the AFC-SINE's bases to SINE; the rest sits in families holding only part of
+it.** The copies the second round's megablast search missed were found with `SINE_AFC` itself by RepeatMasker and cut
+from 35 families (`RI_v32`: 24 keep their label; 11 long SINE-labelled ones become Unknown), and `RI_v33` adds the
+Repbase subset and `SINE_AFC`. `RI_v33` masks 42.49% of fAstCal1.2, agrees with Ensembl at 91.66% and 91.17%, masks
+0.051% of a shuffled chromosome (no SINE), annotates the three published insertions as before, and reads SINE in all
+9 *fhl2b* carriers and in no non-carrier. TEsorter agrees with 99.5% of the labels it judges; the full Repbase
+contradicts none; 52.5% of the masked bases carry a supported label (38.2% by evidence, 14.3% as Repbase entries).
+Of the 3.87 Mb `SINE_AFC` alone masks, `RI_v33` labels 3.09 Mb (79.8%) SINE (`RI_v31`: 65.8%) and 0.78 Mb another
+class (LTR 0.29, LINE 0.25, DNA 0.20, Unknown 0.03 Mb). The copies moved again, to the next families holding an
+AFC-SINE-like segment: `AC_SAMEA123396441_ltr-1_family-361` (166 kb) and `CV_CV1m_ltr-1_family-445` (128 kb, from
+58 kb) lead, and most of the others hold only a partial match (under 200 of `SINE_AFC`'s 342 bp) or a segment the
+AFC-SINE shares with Repbase's `DNA33d_AFC` and `DNA33a_AFC`; without `SINE_AFC` (`RI_v32`) the *fhl2b* carriers go
+to three such families (2879, 445, 726). The composition hardly moves (SINE 1.00%, LTR 5.36%, Unknown 6.20%): the
+copies SINE gains (about 0.5 Mb) are offset by the remainders of the 11 long families, now Unknown. The remaining 0.78
+Mb, about 0.09% of the assembly and an upper bound (`SINE_AFC` alone also reaches segments other elements share with
+it), is a known limitation by the student's decision (2026-12-08).
 
 ## C. Not yet established
 

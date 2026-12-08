@@ -10,6 +10,7 @@ two real CD-HIT 4.8.1 member lines.
 import sys
 import tempfile
 import unittest
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
@@ -65,6 +66,7 @@ import repair_audit as rau  # noqa: E402
 import curation_draft as cdr  # noqa: E402
 import apply_curation as apc  # noqa: E402
 import label_evidence as lev  # noqa: E402
+import library_provenance as lpv  # noqa: E402
 
 DATA = HERE / "data"
 
@@ -1487,6 +1489,74 @@ class LabelEvidenceTest(unittest.TestCase):
         self.assertEqual(lev.domainless_kind("partial", "DNA", "LINE"), "partial, another class")
         self.assertEqual(lev.domainless_kind("partial", "Unknown", "DNA"), "partial (Unknown family)")
         self.assertEqual(lev.domainless_kind("agrees", "DNA", "DNA"), "agrees")
+
+
+class ProvenanceTest(unittest.TestCase):
+    def test_names(self):
+        self.assertEqual(lpv.build_of("MC_MC3m_rnd-1_family-1"), "MC_MC3m")
+        self.assertEqual(lpv.build_of("MZ_NMK2024a_ltr-1_family-1"), "MZ_NMK2024a")
+        self.assertIsNone(lpv.build_of("Repbase_SINE_AFC"))
+        self.assertEqual(lpv.parent_of("CV_CV1m_rnd-5_family-10902_cut100-300_hostgene-NLR"),
+                         ("CV_CV1m_rnd-5_family-10902", "NLR"))
+        self.assertEqual(lpv.parent_of("YH_YH1m_ltr-1_family-699"), ("YH_YH1m_ltr-1_family-699", ""))
+        self.assertEqual(lev.bare("MZ_NMK2024a_rnd-1_family-9_hostgene-ZNF"), ("MZ_NMK2024a_rnd-1_family-9", "ZNF"))
+        self.assertEqual(lev.bare("RC_005m_rnd-1_family-420"), ("RC_005m_rnd-1_family-420", ""))
+
+    def test_tables(self):
+        clusters = {"MZ_NMK2024a_rnd-1_family-1": {"MZ_NMK2024a"},                      # found by one build
+                    "CV_CV1m_rnd-1_family-2": {"CV_CV1m", "YH_YH1m", "MZ_NMK2024a"},     # by three
+                    "DT_SAMEA123396444_rnd-1_family-3": {"DT_SAMEA123396444"}}
+        fams = [("MZ_NMK2024a_rnd-1_family-1#DNA/hAT-Ac", "DNA/hAT-Ac"),
+                ("CV_CV1m_rnd-1_family-2_hostgene-NLR", "LINE/L2"),
+                ("DT_SAMEA123396444_rnd-1_family-3_cut10-200", "Unknown"),
+                ("Repbase_SINE_AFC", "SINE/MIR"), ("Repbase_hAT-8_AFC", "DNA/hAT-Ac")]
+        fams = [(n.split("#")[0], l) for n, l in fams]
+        rows = lpv.summarise(fams, clusters, {"Repbase_SINE_AFC": "Repbase_SINE_AFC", "Repbase_hAT-8_AFC": "repbase_lineage"})
+        self.assertEqual([r["n_builds"] for r in rows], [1, 3, 1, 0, 0])
+        self.assertEqual(rows[1]["tag"], "NLR")
+        self.assertEqual(rows[2]["own_build"], "DT_SAMEA123396444")
+        self.assertEqual([r["source"] for r in rows[3:]], ["Repbase_SINE_AFC", "repbase_lineage"])
+        tb = {r[0]: r for r in lpv.by_build(rows, Counter({"MZ_NMK2024a": 10, "CV_CV1m": 7}))}
+        mz = tb["MZ_NMK2024a"]                       # build, ecogroup, in merge, holding, only here, 6 classes, named, tagged
+        self.assertEqual(mz[1:5], ["mbuna", 10, 2, 1])
+        self.assertEqual(mz[5], 1)                   # the family found only by MZ is DNA
+        self.assertEqual(tb["CV_CV1m"][11:13], [1, 1])  # one family named after CV, tagged
+        share = {r[0]: r[1] for r in lpv.by_sharing(rows)}
+        self.assertEqual((share[1], share[3], share[7]), (2, 1, 0))
+
+
+class DerivedManifestTest(unittest.TestCase):
+    def test_lineage_and_summaries(self):
+        import json
+        tmp = Path(tempfile.mkdtemp())
+        saved = c.version_folder
+        c.version_folder = lambda v: tmp / v
+        try:
+            def lib(v):
+                (tmp / v / "library").mkdir(parents=True, exist_ok=True)
+                return tmp / v / "library"
+            (lib("RI_v20") / "merge_record.json").write_text(json.dumps({"version": "RI_v20", "kind": "merged library",
+                                                                        "sources": [{"version": "RI_v11"}, {"version": "RI_v12"}]}))
+            (lib("RI_v11") / "MANIFEST.yaml").parent.mkdir(parents=True, exist_ok=True)
+            (tmp / "RI_v11" / "MANIFEST.yaml").write_text("version: RI_v11\n")
+            (lib("RI_v33") / "combine_record.json").write_text(json.dumps({"version": "RI_v33", "kind": "combined library, no clustering",
+                                                                          "base_version": "RI_v20", "added": []}))
+            (lib("RI_v34") / "filter_record.json").write_text(json.dumps({"version": "RI_v34", "kind": "tagged library",
+                                                                         "source_version": "RI_v33"}))
+            self.assertEqual(c.lineage("RI_v34"), ["RI_v34", "RI_v33", "RI_v20"])
+            steps, builds = wm.derivation("RI_v34")
+            self.assertEqual([s["version"] for s in steps], ["RI_v34", "RI_v33", "RI_v20"])
+            self.assertEqual(steps[0]["source_version"], "RI_v33")
+            self.assertEqual([b["version"] for b in builds], ["RI_v11", "RI_v12"])
+            self.assertNotEqual(builds[0]["manifest"], "not written")
+            self.assertEqual(builds[1]["manifest"], "not written")
+            (lib("RI_v34") / "RI_v34-label_evidence.tsv").write_text("family\tverdict\nf1\tsupported\nf2\tmanual\nf3\tsupported\n")
+            (lib("RI_v34") / "tag_table.tsv").write_text("family\tcategory\nf1\tNLR\nf2\tZNF\nf3\tNLR\n")
+            ev = wm.evidence_summary(lib("RI_v34"), "RI_v34")
+            self.assertEqual(ev["label_evidence"]["by_verdict"], {"supported": 2, "manual": 1})
+            self.assertEqual(ev["gene_tags"]["by_category"], {"NLR": 2, "ZNF": 1})
+        finally:
+            c.version_folder = saved
 
 
 class MergeEffect(unittest.TestCase):
