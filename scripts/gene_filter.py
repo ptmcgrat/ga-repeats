@@ -24,7 +24,9 @@ Evidence B, from blastx: the family's consensus matches a host protein (evalue <
   2026-11-17, which tagged transposon families carrying a small gene-like stretch).
 Decision (2026-11-13, refined 2026-11-14): flagged by A and strong B: tagged. Flagged by one: tagged unless
   repbase_match.py found Repbase transposon support. Weak B alone: not tagged, listed (a family that is mostly
-  transposon with a small host-like stretch). Every flagged family is listed with its evidence. The report also
+  transposon with a small host-like stretch). Curated entries (names beginning Repbase_: the Repbase subset and
+  Repbase_SINE_AFC) are never tagged (decided 2026-12-09): their class is curated, and a tag means "built from a host
+  gene"; when flagged they are listed as such. Every flagged family is listed with its evidence. The report also
   counts what the other rule (with or without the gene-family exception) would tag.
 The report shows how much the tagged families mask: of the CDS of each annotated genome, and of --impact-genome
   (default DT_004f).
@@ -268,8 +270,13 @@ def b_strength(hit: tuple, product: str, min_coverage: float, family_exception: 
     return "strong" if covered or (family_exception and HOST_FAMILIES.search(product or "")) else "weak"
 
 
-def decide(in_a: bool, b: str, repbase_support: bool) -> Tuple[str, str]:
-    """b: 'strong', 'weak' or '' (no evidence B)."""
+CURATED_PREFIX = "Repbase_"   # curated entries added to the library (repbase_lineage.py, the AFC-SINE entry)
+
+
+def decide(in_a: bool, b: str, repbase_support: bool, curated: bool = False) -> Tuple[str, str]:
+    """b: 'strong', 'weak' or '' (no evidence B); curated: a curated entry, never tagged (2026-12-09)."""
+    if curated and (in_a or b):
+        return "keep", "curated entry: never tagged"
     in_b = b == "strong"
     if in_a and in_b:
         return "tag", "A and B"
@@ -282,11 +289,12 @@ def decide(in_a: bool, b: str, repbase_support: bool) -> Tuple[str, str]:
 
 
 def report_is_stale(report: Path) -> bool:
-    """A report written by an earlier rule (without the b_rule column)."""
+    """A report written by an earlier rule (without the b_rule column, or without the curated column of 2026-12-09)."""
     if not report.exists():
         return False
     with open(report) as handle:
-        return "b_rule" not in handle.readline().rstrip("\n").split("\t")
+        cols = handle.readline().rstrip("\n").split("\t")
+    return "b_rule" not in cols or "curated" not in cols
 
 
 def read_tsv(path: Path) -> List[dict]:
@@ -394,7 +402,7 @@ def main(argv=None) -> None:
               "named_genes_masked", "evidence_B", "evidence_B_strength", "best_host_protein", "best_host_product",
               "host_bitscore", "host_match_coverage_of_family", "best_te_protein", "te_bitscore",
               "repbase_transposon_support", "repbase_entry", "repbase_label", "repbase_coverage",
-              "tag_category", "tagged_name", "b_rule", "decision", "reason"]
+              "tag_category", "tagged_name", "b_rule", "curated", "decision", "reason"]
     rows, tagged = [], []
     tagged_alt = 0   # what the other rule (with or without the gene-family exception) would tag
     rule_name = "coverage or gene family" if args.b_family_exception else "coverage only"
@@ -407,10 +415,11 @@ def main(argv=None) -> None:
         if not (in_a or strength):
             continue
         rb = repbase.get(name, {})
-        decision, reason = decide(in_a, strength, rb.get("transposon_support") == "yes")
+        curated = fam.family.startswith(CURATED_PREFIX)
+        decision, reason = decide(in_a, strength, rb.get("transposon_support") == "yes", curated)
         alt_strength = (b_strength(host_hit, products.get(host_hit[0], ""), args.b_min_coverage, not args.b_family_exception)
                         if strength else "")
-        alt, _ = decide(in_a, alt_strength, rb.get("transposon_support") == "yes")
+        alt, _ = decide(in_a, alt_strength, rb.get("transposon_support") == "yes", curated)
         tagged_alt += alt == "tag"
         product = products.get(host_hit[0], "") if host_hit else ""
         category = tag_category(product, strength, ev_a) if decision == "tag" else ""
@@ -427,7 +436,7 @@ def main(argv=None) -> None:
                      "repbase_transposon_support": rb.get("transposon_support", ""), "repbase_entry": rb.get("repbase_entry", ""),
                      "repbase_label": rb.get("repbase_label", ""), "repbase_coverage": rb.get("coverage_of_family", ""),
                      "tag_category": category, "tagged_name": tagged_name(fam.family, category, fam.label) if category else "",
-                     "b_rule": rule_name,
+                     "b_rule": rule_name, "curated": "yes" if curated else "no",
                      "decision": decision, "reason": reason})
         if decision == "tag":
             tagged.append(name)
@@ -496,10 +505,12 @@ def main(argv=None) -> None:
                              "b_ratio": args.b_ratio, "host_te_evalue": args.host_te_evalue, "b_min_coverage": args.b_min_coverage},
               "estimated_cost": impact,
               "host_set": "named proteins; uncharacterized and transposon products left out; RepeatPeps matches left out (blastp)",
-              "host_families_pattern": HOST_FAMILIES.pattern, "rule": "A and strong B: tag; one line: tag unless Repbase transposon support; weak B alone: not tagged, listed",
+              "host_families_pattern": HOST_FAMILIES.pattern, "rule": "A and strong B: tag; one line: tag unless Repbase transposon support; weak B alone: not tagged, listed; "
+                      "curated entries (Repbase_) never tagged",
               "tag_format": "<family>_hostgene-<CATEGORY>#<class>", "categories": [n for n, _ in CATEGORIES] + ["OTHER", "MULTI"],
               "b_rule": rule_name, "counts": {"families": len(families), "tagged": len(tagged), "tagged_by_other_rule": tagged_alt, "evidence_A": n_a,
                          "evidence_B_strong": n_strong, "evidence_B_weak": n_weak, "both": both,
+                         "curated_flagged_not_tagged": sum(1 for r in rows if r["curated"] == "yes"),
                          "by_reason": dict(Counter(r["reason"] for r in rows))},
               "written": f"{datetime.now():%Y-%m-%d %H:%M}",
               "ga_repeats_version": (Path(__file__).resolve().parent.parent / "VERSION").read_text().strip()}

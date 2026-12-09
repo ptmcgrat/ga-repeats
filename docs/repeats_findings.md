@@ -1,6 +1,6 @@
 # Repeats (project 1): established findings
 
-**Version 15, 2026-12-08** (B38: the third curation; what remains of the AFC-SINE is a known limitation). Version 14, 2026-12-07: B36 corrected; B37, the AFC-SINE family added, and what remains. Version 13, 2026-12-04: B35, the curated library; B36, the AFC-SINE has no family of its own. Version 12, 2026-12-03: B34, the evidence for the labels. Version 11, 2026-12-03: B31 completed; B32, the fixed repair, judged by TEsorter; B33, the LTR-pipeline families with other labels; C6 updated. Version 10, 2026-12-02: B30, the disagreement with Ensembl explained; B31, the held-out AFC-SINE insertion fails; C6, the audit's problems. Version 9, 2026-12-02: B28, our repair against EDTA's nested-insertion cleanup; B29, LTR-pipeline families with other labels. Version 8, 2026-12-01: B27, what composites mislabel, measured by relabelling; C1 narrowed. Version 7, 2026-12-01: B25, the shuffled-chromosome control; B26, a first count of composite families. Version 6, 2026-11-30: B19–B24, the seven builds, their merge and benchmark, the published insertions explained; C1 narrowed, C5 resolved. Version 5, 2026-11-25: B15–B18 on Quah et al.'s assembly fAstCal1.2; C4 narrowed. Version 4, 2026-11-23: C4, Quah et al.'s figures are for another assembly. Version 3, 2026-11-19: B5 checked independently; B12–B14 added; C2 resolved as B12; C5 added. A record of what our data show, kept for framing a paper. It is updated whenever a result
+**Version 16, 2026-12-09** (B39: where the families were found; B40: the gene filter on the candidate library). Version 15, 2026-12-08: B38, the third curation; what remains of the AFC-SINE is a known limitation. Version 14, 2026-12-07: B36 corrected; B37, the AFC-SINE family added, and what remains. Version 13, 2026-12-04: B35, the curated library; B36, the AFC-SINE has no family of its own. Version 12, 2026-12-03: B34, the evidence for the labels. Version 11, 2026-12-03: B31 completed; B32, the fixed repair, judged by TEsorter; B33, the LTR-pipeline families with other labels; C6 updated. Version 10, 2026-12-02: B30, the disagreement with Ensembl explained; B31, the held-out AFC-SINE insertion fails; C6, the audit's problems. Version 9, 2026-12-02: B28, our repair against EDTA's nested-insertion cleanup; B29, LTR-pipeline families with other labels. Version 8, 2026-12-01: B27, what composites mislabel, measured by relabelling; C1 narrowed. Version 7, 2026-12-01: B25, the shuffled-chromosome control; B26, a first count of composite families. Version 6, 2026-11-30: B19–B24, the seven builds, their merge and benchmark, the published insertions explained; C1 narrowed, C5 resolved. Version 5, 2026-11-25: B15–B18 on Quah et al.'s assembly fAstCal1.2; C4 narrowed. Version 4, 2026-11-23: C4, Quah et al.'s figures are for another assembly. Version 3, 2026-11-19: B5 checked independently; B12–B14 added; C2 resolved as B12; C5 added. A record of what our data show, kept for framing a paper. It is updated whenever a result
 becomes solid, and it is not the specification: decisions and open questions stay in `repeats_spec.md`.
 
 **What counts as established:** measured on our data, with a stated method, from recorded inputs that the repository's
@@ -566,6 +566,45 @@ to three such families (2879, 445, 726). The composition hardly moves (SINE 1.00
 copies SINE gains (about 0.5 Mb) are offset by the remainders of the 11 long families, now Unknown. The remaining 0.78
 Mb, about 0.09% of the assembly and an upper bound (`SINE_AFC` alone also reaches segments other elements share with
 it), is a known limitation by the student's decision (2026-12-08).
+
+**B39. Three in four families were found by one build only, most likely an effect of discovery, not of ecogroups.**
+Tracing each family of `RI_v33` to the builds that contributed a member to its cluster in the merge
+(`library_provenance.py`): of its 10,171 families from the builds, 7,789 (77%) were found by one build only, 1,160 by
+two, 1,064 by three to six and 158 by all seven. Each build contributed 2,166-2,443 families, of which 1,038-1,160 were
+found by it alone, an even spread over the seven ecogroups. The families found by one build mask 45.6% of the masked
+bases of fAstCal1.2, one species' genome; those found by all seven are 77% LTR (the LTR pipeline finds full-length
+elements by their structure, so it finds the same element in every genome), against 35% Unknown among those found by
+one. The merge joins two families only when each covers 80% of the other, so one element represented differently by
+two runs (a fragment, another subfamily's consensus) counts as two families found by one build each. So each extra
+build added about 1,100 families no other build found (question 1), and which families are specific to an ecogroup
+needs every panel genome masked (the distribution table, specification section 7).
+
+**B40. The gene filter tags 300 families of the candidate library, much as in the pilot.** With MZ_NMK2024a's annotation
+for both kinds of evidence (decided 2026-12-08), the filter flags 137 families by gene overlap (evidence A) and 220 by a
+host-protein match covering at least 30% of the family (strong evidence B); it proposes 301 tags (A and B 46, A only 90,
+B only 165), and leaves 628 families with a small host match only and 10 with Repbase transposon support untagged. One
+proposed tag was a curated entry, `Repbase_tRNA-Ser-AGY` (a tRNA, B only); curated entries are never tagged (decided
+2026-12-09), which leaves 300. Twelve tags fall outside the transposon classes and are kept: 11 families labelled
+Satellite whose host match is a zinc finger (7), immune (2) or other (2) protein, that is arrays of repeated gene
+domains, which RepeatClassifier calls satellites (the pilot's six such tags were kept); and one SINE/B4 family flagged
+by both kinds of evidence. Like for like with the pilot (coverage-only rule):
+
+| | pilot `RI_v6` (evidence A on 3 genomes) | `RI_v34` (evidence A on MZ_NMK2024a) |
+|---|---|---|
+| families / tagged | 5,288 / 178 (3.4%) | 10,417 / 300 (2.9%) |
+| tags on A and B / A only / B only | 31 / 57 / 90 | 46 / 90 / 165 (one B-only tag then exempted) |
+| MZ_NMK2024a coding sequence masked by the tagged families / by all | 5.69% / 12.94% | 6.69% / 14.69% |
+| genome masked by the tagged families | 1.26% (DT_004f) | 1.39% (MZ_NMK2024a) |
+
+(`RI_v34`'s figures are the filter's report before the exemption of the one tRNA entry.) Without the tagged families,
+`RI_v33` masks 8.0% of MZ_NMK2024a's coding sequence. In the pilot's gene table (approximate: each gene's masked bases
+credited to the family masking most of it), most of the comparable 7.3% lay in uncharacterized gene models, by
+transposon families (3.5 points; mostly models built from transposons), and in simple repeats (0.8 points); about 2.0
+points lay in named genes masked by untagged transposon families: 640 genes, among them gene models named after
+domesticated transposons (35 ZBED genes, hAT-derived), multi-copy gene families the pilot's three-genome evidence A
+missed (NLRs 45, "nuclear factor 7" 25, immunoglobulin-domain proteins, calcium-sensing-receptor-like receptors) and
+single genes. Whether the library's level is acceptable is judged against production masking of the same genes
+(`cds_masking.py`; specification section 7).
 
 ## C. Not yet established
 

@@ -67,6 +67,7 @@ import curation_draft as cdr  # noqa: E402
 import apply_curation as apc  # noqa: E402
 import label_evidence as lev  # noqa: E402
 import library_provenance as lpv  # noqa: E402
+import cds_masking as cdm  # noqa: E402
 
 DATA = HERE / "data"
 
@@ -1559,6 +1560,35 @@ class DerivedManifestTest(unittest.TestCase):
             c.version_folder = saved
 
 
+class CdsMaskingTest(unittest.TestCase):
+    def test_kinds_and_categories(self):
+        self.assertEqual(cdm.gene_kind({"product": "zinc finger protein 1"}), "named")
+        self.assertEqual(cdm.gene_kind({"product": "uncharacterized protein LOC9"}), "uncharacterized")
+        self.assertEqual(cdm.gene_kind({"product": ""}), "uncharacterized")
+        cat = cdm.category_of({"MZ_NMK2024a_rnd-1_family-9"})
+        self.assertEqual(cat("MZ_NMK2024a_rnd-1_family-9", "Unknown"), "tagged (gene-derived)")
+        self.assertEqual(cat("MZ_NMK2024a_rnd-1_family-9_hostgene-NLR", "Unknown"), "tagged (gene-derived)")
+        self.assertEqual(cat("(CA)n", "Simple_repeat"), "simple / low complexity")
+        self.assertEqual(cat("A-rich", "Low_complexity"), "simple / low complexity")
+        self.assertEqual(cat("YH_YH1m_rnd-1_family-8", "DNA/hAT-Ac"), "untagged DNA")
+
+    def test_measure(self):
+        genes = {"gA": {"product": "myosin", "spans": {"c1": [(1000, 2000)]}},
+                 "gB": {"product": "zinc finger protein 1", "spans": {"c1": [(3000, 3500), (3600, 4100)]}},
+                 "gC": {"product": "uncharacterized protein LOC9", "spans": {"c2": [(100, 1100)]}}}
+        rows = [("c1", 1000, 1300, "fam9", "Unknown"), ("c1", 3000, 3200, "(CA)n", "Simple_repeat"),
+                ("c1", 3600, 4100, "fam8", "DNA/hAT-Ac"), ("c2", 100, 900, "fam8", "DNA/hAT-Ac")]
+        bp, half = cdm.measure(genes, rows, cdm.category_of({"fam9"}))
+        self.assertEqual(sum(bp["named"].values()), 1000)
+        self.assertEqual(bp["named"]["tagged (gene-derived)"], 300)
+        self.assertEqual(bp["named"]["simple / low complexity"], 200)
+        self.assertEqual(bp["uncharacterized"]["untagged DNA"], 800)
+        self.assertEqual((half["named"], half["uncharacterized"]), (1, 1))     # gB 700 of 1,000; gC 800 of 1,000
+        bp, half = cdm.measure(genes, [("c1", 1000, 1500, "E", "masked"), ("c2", 100, 600, "E", "masked")])
+        self.assertEqual((bp["named"]["masked"], bp["uncharacterized"]["masked"]), (500, 500))
+        self.assertEqual((half["named"], half["uncharacterized"]), (1, 1))     # gA half masked exactly counts
+
+
 class MergeEffect(unittest.TestCase):
     def test_lost_and_gained_against_the_union_of_sources(self):
         merged = [("s", 0, 40, "m1", "LTR/Gypsy", 500), ("s", 90, 100, "m2", "DNA/hAT", 100)]
@@ -1706,8 +1736,10 @@ class GeneFilter(unittest.TestCase):
         import tempfile
         d = Path(tempfile.mkdtemp())
         (d / "old.tsv").write_text("family\tevidence_A\tevidence_B\n")
-        (d / "new.tsv").write_text("family\tevidence_A\tevidence_B\tevidence_B_strength\ttag_category\tb_rule\n")
+        (d / "rule.tsv").write_text("family\tevidence_A\tevidence_B\tevidence_B_strength\ttag_category\tb_rule\n")
+        (d / "new.tsv").write_text("family\tevidence_A\tevidence_B\tevidence_B_strength\ttag_category\tb_rule\tcurated\n")
         self.assertTrue(gf.report_is_stale(d / "old.tsv"))
+        self.assertTrue(gf.report_is_stale(d / "rule.tsv"))       # before curated entries were exempted (2026-12-09)
         self.assertFalse(gf.report_is_stale(d / "new.tsv"))
         self.assertFalse(gf.report_is_stale(d / "absent.tsv"))
 
@@ -1736,6 +1768,10 @@ class GeneFilter(unittest.TestCase):
         self.assertEqual(gf.decide(False, "strong", False), ("tag", "B only; no Repbase support"))
         self.assertEqual(gf.decide(False, "weak", False), ("keep", "weak B only (small host match, not a gene family): not tagged"))
         self.assertEqual(gf.decide(False, "", False), ("keep", ""))
+        # curated entries are never tagged, whatever their evidence (2026-12-09)
+        for a, b in ((True, "strong"), (True, ""), (False, "strong"), (False, "weak")):
+            self.assertEqual(gf.decide(a, b, False, curated=True), ("keep", "curated entry: never tagged"))
+        self.assertEqual(gf.decide(False, "", False, curated=True), ("keep", ""))
 
     def test_tag_categories(self):
         cases = {"protein NLRC3": "NLR", "tripartite motif-containing protein 16": "TRIM", "olfactory receptor 10Z1": "OR",
